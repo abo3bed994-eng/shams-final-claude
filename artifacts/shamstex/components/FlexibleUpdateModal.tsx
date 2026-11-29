@@ -15,6 +15,26 @@ export interface FlexibleUpdateModalProps {
   draftSettings?: Partial<AppSettings>;
 }
 
+export function resolveStoreUrl(settings: any): string {
+  const isIos = Platform.OS === "ios";
+  const iosUrl = settings?.updateUrlIos?.trim();
+  const androidUrl = settings?.updateUrlAndroid?.trim();
+  const genericUrl = settings?.updateUrl?.trim();
+
+  if (isIos) {
+    if (iosUrl) return iosUrl;
+    if (genericUrl && genericUrl.includes("apple.com")) return genericUrl;
+    return "https://apps.apple.com/app/com.shamstex.app";
+  }
+
+  // Android or default fallback
+  if (androidUrl) return androidUrl;
+  if (genericUrl && (genericUrl.includes("google.com") || genericUrl.includes("play.google"))) {
+    return genericUrl;
+  }
+  return "https://play.google.com/store/apps/details?id=com.shamstex.app";
+}
+
 export default function FlexibleUpdateModal({
   preview = false,
   visibleOverride,
@@ -29,16 +49,12 @@ export default function FlexibleUpdateModal({
 
   const latestVersion = (activeSettings as any)?.latestVersion;
   const flexibleUpdateEnabled = (activeSettings as any)?.flexibleUpdateEnabled;
-  const updateTitle = (activeSettings as any)?.updateTitle?.trim() || "يتوفر تحديث جديد للتطبيق";
+  const updateTitle = (activeSettings as any)?.updateTitle?.trim() || "يتوفر إصدار جديد للتطبيق";
   const updateMessage =
     (activeSettings as any)?.updateMessage?.trim() ||
-    "يتوفر إصدار جديد يتضمن تحسينات ومزايا إضافية وتجربة تسوق أفضل. يمكنك التحديث الآن أو الاستمرار والتحديث لاحقاً.";
+    "يتوفر إصدار جديد يتضمن تحسينات ومزايا إضافية وتجربة تسوق أفضل. يمكنك التحديث الآن للاستفادة من كل جديد.";
 
-  const updateUrl =
-    (activeSettings as any)?.updateUrl?.trim() ||
-    (Platform.OS === "ios"
-      ? "https://apps.apple.com/app/id0000000000"
-      : "https://play.google.com/store/apps/details?id=com.shamstex.app");
+  const updateUrl = resolveStoreUrl(activeSettings);
 
   useEffect(() => {
     if (preview) {
@@ -122,24 +138,33 @@ export default function FlexibleUpdateModal({
             </View>
           ) : null}
 
-          <View style={styles.iconWrap}>
-            <Icon name="sparkles" size={32} color="#D4AF37" />
+          {/* Decorative glowing top ring with sparkles */}
+          <View style={styles.iconOuterGlow}>
+            <View style={styles.iconCircle}>
+              <Icon name="sparkles" size={32} color="#D4AF37" />
+            </View>
           </View>
 
+          <Text style={styles.brandSubtitle}>شمس تكس • SHAMS TEX</Text>
           <Text style={styles.title}>{updateTitle}</Text>
 
           {latestVersion ? (
             <View style={styles.versionBadge}>
+              <View style={styles.goldDot} />
               <Text style={styles.versionBadgeText}>
                 الإصدار الجديد: {normalizeVersion(latestVersion) || latestVersion}
               </Text>
             </View>
           ) : null}
 
+          <View style={styles.separator}>
+            <View style={styles.separatorLine} />
+          </View>
+
           <Text style={styles.body}>{updateMessage}</Text>
 
           <Pressable
-            style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.85 }]}
+            style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.88, transform: [{ scale: 0.98 }] }]}
             onPress={handleUpdate}
           >
             <Icon name="download" size={18} color="#0A0A0A" />
@@ -150,7 +175,7 @@ export default function FlexibleUpdateModal({
             style={({ pressed }) => [styles.btnSecondary, pressed && { opacity: 0.7 }]}
             onPress={handleDismiss}
           >
-            <Text style={styles.btnSecondaryText}>لاحقاً</Text>
+            <Text style={styles.btnSecondaryText}>التحديث لاحقاً</Text>
           </Pressable>
         </View>
       </View>
@@ -161,7 +186,7 @@ export default function FlexibleUpdateModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: "rgba(0, 0, 0, 0.82)",
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -170,22 +195,28 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 380,
     backgroundColor: "#111111",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#D4AF37",
-    padding: 24,
+    borderRadius: 26,
+    borderWidth: 1.5,
+    borderColor: "rgba(212, 175, 55, 0.45)",
+    paddingVertical: 28,
+    paddingHorizontal: 22,
     alignItems: "center",
+    shadowColor: "#D4AF37",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 24,
+    elevation: 12,
   },
   previewBadge: {
     flexDirection: "row-reverse",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#D4AF3722",
+    backgroundColor: "rgba(212, 175, 55, 0.12)",
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D4AF3755",
+    borderColor: "rgba(212, 175, 55, 0.3)",
     marginBottom: 12,
   },
   previewBadgeText: {
@@ -193,43 +224,80 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Cairo_600SemiBold",
   },
-  iconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#D4AF3722",
+  iconOuterGlow: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: "rgba(212, 175, 55, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(212, 175, 55, 0.25)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    marginBottom: 12,
+  },
+  iconCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: "rgba(212, 175, 55, 0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandSubtitle: {
+    color: "rgba(212, 175, 55, 0.65)",
+    fontSize: 11,
+    fontFamily: "Cairo_700Bold",
+    letterSpacing: 2,
+    marginBottom: 4,
   },
   title: {
-    color: "#D4AF37",
+    color: "#F5F0E0",
     fontSize: 18,
     fontFamily: "Cairo_700Bold",
-    marginBottom: 8,
+    marginBottom: 10,
     textAlign: "center",
   },
   versionBadge: {
-    backgroundColor: "#1A1A1A",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#2A2A2A",
+    borderColor: "rgba(212, 175, 55, 0.2)",
+  },
+  goldDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#D4AF37",
   },
   versionBadgeText: {
-    color: "#D4AF37",
+    color: "#E5C86C",
     fontSize: 12,
-    fontFamily: "Cairo_600SemiBold",
+    fontFamily: "Cairo_700Bold",
+  },
+  separator: {
+    width: 100,
+    height: 1,
+    marginVertical: 4,
+  },
+  separatorLine: {
+    width: "100%",
+    height: 1,
+    backgroundColor: "rgba(212, 175, 55, 0.15)",
   },
   body: {
-    color: "#DDD",
+    color: "#B8B8B8",
     fontSize: 13,
     fontFamily: "Cairo_400Regular",
     textAlign: "center",
     lineHeight: 22,
-    marginBottom: 20,
+    marginBottom: 22,
+    paddingHorizontal: 8,
   },
   btnPrimary: {
     flexDirection: "row-reverse",
@@ -237,11 +305,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     backgroundColor: "#D4AF37",
-    paddingVertical: 12,
+    paddingVertical: 13,
     paddingHorizontal: 24,
-    borderRadius: 12,
+    borderRadius: 14,
     width: "100%",
     marginBottom: 10,
+    shadowColor: "#D4AF37",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
   },
   btnPrimaryText: {
     color: "#0A0A0A",
@@ -256,7 +329,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   btnSecondaryText: {
-    color: "#AAA",
+    color: "#888888",
     fontSize: 13,
     fontFamily: "Cairo_600SemiBold",
   },

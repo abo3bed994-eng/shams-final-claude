@@ -389,10 +389,15 @@ export interface AppSettings {
   minVersion?: string;
   latestVersion?: string;
   updateUrl?: string;
+  updateUrlAndroid?: string;
+  updateUrlIos?: string;
   forceUpdateEnabled?: boolean;
   flexibleUpdateEnabled?: boolean;
   updateTitle?: string;
   updateMessage?: string;
+  maintenanceModeEnabled?: boolean;
+  maintenanceTitle?: string;
+  maintenanceMessage?: string;
   stealthIconEnabled?: boolean;
   suspendOrdersOutsideHours?: boolean;
   notificationTemplates?: { id: string; title: string; body: string }[];
@@ -472,10 +477,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   minVersion: "",
   latestVersion: "",
   updateUrl: "",
+  updateUrlAndroid: "",
+  updateUrlIos: "",
   forceUpdateEnabled: false,
   flexibleUpdateEnabled: false,
   updateTitle: "",
   updateMessage: "",
+  maintenanceModeEnabled: false,
+  maintenanceTitle: "",
+  maintenanceMessage: "",
 
   globalColors: [
     { name: "أبيض", hex: "#FFFFFF", quantity: 50 },

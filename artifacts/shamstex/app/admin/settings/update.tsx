@@ -7,8 +7,10 @@ import { APP_VERSION, isValidVersion, normalizeVersion, compareVersions } from "
 import Icon from "@/components/Icon";
 import FlexibleUpdateModal from "@/components/FlexibleUpdateModal";
 import ForceUpdateScreen from "@/components/ForceUpdateScreen";
+import MaintenanceScreen from "@/components/MaintenanceScreen";
 
 const DEFAULT_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.shamstex.app";
+const DEFAULT_APP_STORE_URL = "https://apps.apple.com/app/com.shamstex.app";
 
 export default function UpdateSettings() {
   useAdminGuard("manage_settings");
@@ -16,6 +18,7 @@ export default function UpdateSettings() {
 
   const [showFlexiblePreview, setShowFlexiblePreview] = useState(false);
   const [showForcePreview, setShowForcePreview] = useState(false);
+  const [showMaintenancePreview, setShowMaintenancePreview] = useState(false);
 
   const minVersionNorm = normalizeVersion(draft.minVersion);
   const latestVersionNorm = normalizeVersion(draft.latestVersion);
@@ -31,7 +34,7 @@ export default function UpdateSettings() {
 
   return (
     <SettingsScreen
-      title="تحديثات التطبيق (إجباري واختياري)"
+      title="تحديثات التطبيق ووضع الصيانة"
       bottomPad={bottomPad}
       save={save}
       saving={saving}
@@ -82,10 +85,212 @@ export default function UpdateSettings() {
               marginTop: 2,
             }}
           >
-            يمكنك إرسال إشعار لطيف للعملاء بتوفر تحديث جديد (اختياري)، أو قفل التطبيق حتى التحديث (إجباري).
+            يمكنك إرسال تنبيه اختياري، أو قفل التطبيق للتحديث الإجباري، أو تفعيل وضع الصيانة المؤقت أثناء الإصلاحات.
           </Text>
         </View>
       </View>
+
+      {/* 0. Maintenance Mode Card */}
+      <Card title="🛠️ وضع الصيانة والإصلاح (إغلاق مؤقت)">
+        <View
+          style={{
+            flexDirection: "row-reverse",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingVertical: 8,
+            marginBottom: 8,
+          }}
+        >
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text
+              style={{
+                color: colors.foreground,
+                fontFamily: "Cairo_700Bold",
+                fontSize: 14,
+                textAlign: "right",
+              }}
+            >
+              تفعيل وضع الصيانة
+            </Text>
+            <Text
+              style={{
+                color: colors.mutedForeground,
+                fontFamily: "Cairo_400Regular",
+                fontSize: 11,
+                textAlign: "right",
+                marginTop: 2,
+              }}
+            >
+              يقفل التطبيق أمام جميع العملاء وتظهر لهم شاشة صيانة فاخرة لمنع الطلبات أو المشاكل أثناء عملك.
+              (المدير يستطيع الدخول دائماً لإلغاء القفل).
+            </Text>
+          </View>
+          <Switch
+            value={draft.maintenanceModeEnabled ?? false}
+            onValueChange={(val) => setDraft((d) => ({ ...d, maintenanceModeEnabled: val }))}
+            trackColor={{ false: colors.border, true: "#E74C3C" }}
+            thumbColor={draft.maintenanceModeEnabled ? "#FFFFFF" : "#888"}
+          />
+        </View>
+
+        {draft.maintenanceModeEnabled && (
+          <View
+            style={{
+              backgroundColor: "#E74C3C15",
+              borderWidth: 1,
+              borderColor: "#E74C3C55",
+              padding: 10,
+              borderRadius: 10,
+              marginBottom: 12,
+            }}
+          >
+            <Text
+              style={{
+                color: "#E74C3C",
+                fontFamily: "Cairo_700Bold",
+                fontSize: 12,
+                textAlign: "right",
+              }}
+            >
+              ⚠️ وضع الصيانة مفعّل الآن: التطبيق مغلق أمام العملاء والطلبات متوقفة مؤقتاً لحين إيقاف الزر.
+            </Text>
+          </View>
+        )}
+
+        <Field
+          label="عنوان شاشة الصيانة (اختياري)"
+          value={draft.maintenanceTitle ?? ""}
+          onChange={(v) => setDraft((d) => ({ ...d, maintenanceTitle: v }))}
+          placeholder="التطبيق قيد أعمال الصيانة والتطوير"
+        />
+
+        <Field
+          label="رسالة الصيانة التوضيحية للعميل (اختياري)"
+          value={draft.maintenanceMessage ?? ""}
+          onChange={(v) => setDraft((d) => ({ ...d, maintenanceMessage: v }))}
+          placeholder="نقوم حالياً بإجراء بعض التحسينات لضمان أفضل تجربة تسوق لك..."
+        />
+
+        <View
+          style={{
+            flexDirection: "row-reverse",
+            marginTop: 4,
+            marginBottom: 4,
+          }}
+        >
+          <Pressable
+            onPress={() => setShowMaintenancePreview(true)}
+            style={({ pressed }) => ({
+              backgroundColor: colors.gold + "22",
+              borderWidth: 1,
+              borderColor: colors.gold,
+              paddingVertical: 8,
+              paddingHorizontal: 14,
+              borderRadius: 8,
+              flexDirection: "row-reverse",
+              alignItems: "center",
+              gap: 6,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Icon name="eye" size={14} color={colors.gold} />
+            <Text
+              style={{
+                color: colors.gold,
+                fontFamily: "Cairo_700Bold",
+                fontSize: 12,
+              }}
+            >
+              معاينة شاشة الصيانة
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
+
+      {/* Store Links Card */}
+      <Card title="🔗 روابط المتاجر (Google Play و App Store)">
+        <Text
+          style={{
+            color: colors.mutedForeground,
+            fontFamily: "Cairo_400Regular",
+            fontSize: 12,
+            textAlign: "right",
+            marginBottom: 12,
+          }}
+        >
+          التطبيق يتعرف تلقائياً على نوع جهاز العميل؛ عميل الآيفون يفتح له رابط App Store، وعميل الأندرويد يفتح له رابط Google Play.
+        </Text>
+
+        <Field
+          label="رابط تطبيق الآيفون (Apple App Store)"
+          value={draft.updateUrlIos ?? ""}
+          onChange={(v) => setDraft((d) => ({ ...d, updateUrlIos: v }))}
+          placeholder="https://apps.apple.com/app/id..."
+        />
+
+        <Field
+          label="رابط تطبيق الأندرويد (Google Play Store)"
+          value={draft.updateUrlAndroid ?? ""}
+          onChange={(v) => setDraft((d) => ({ ...d, updateUrlAndroid: v }))}
+          placeholder="https://play.google.com/store/apps/details?id=com.shamstex.app"
+        />
+
+        <View
+          style={{
+            flexDirection: "row-reverse",
+            gap: 10,
+            marginTop: 4,
+            marginBottom: 4,
+            flexWrap: "wrap",
+          }}
+        >
+          <Pressable
+            onPress={() => setDraft((d) => ({ ...d, updateUrlAndroid: DEFAULT_PLAY_STORE_URL }))}
+            style={({ pressed }) => ({
+              backgroundColor: colors.input,
+              borderWidth: 1,
+              borderColor: colors.border,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              borderRadius: 8,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text
+              style={{
+                color: colors.gold,
+                fontFamily: "Cairo_600SemiBold",
+                fontSize: 12,
+              }}
+            >
+              استعادة رابط Google Play الافتراضي
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setDraft((d) => ({ ...d, updateUrlIos: DEFAULT_APP_STORE_URL }))}
+            style={({ pressed }) => ({
+              backgroundColor: colors.input,
+              borderWidth: 1,
+              borderColor: colors.border,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              borderRadius: 8,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text
+              style={{
+                color: colors.gold,
+                fontFamily: "Cairo_600SemiBold",
+                fontSize: 12,
+              }}
+            >
+              استعادة رابط App Store المقترح
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
 
       {/* 1. Flexible (Optional) Update Card */}
       <Card title="✨ التحديث الاختياري (تنبيه لطيف للعملاء)">
@@ -118,7 +323,7 @@ export default function UpdateSettings() {
                 marginTop: 2,
               }}
             >
-              تظهر رسالة منبثقة جميلة للعميل عند فتح التطبيق مع زر "تحديث الآن" وزر "لاحقاً".
+              تظهر رسالة منبثقة جميلة للعميل عند فتح التطبيق مع زر "تحديث الآن" وزر "التحديث لاحقاً".
             </Text>
           </View>
           <Switch
@@ -154,7 +359,7 @@ export default function UpdateSettings() {
           label="عنوان رسالة التحديث (اختياري)"
           value={draft.updateTitle ?? ""}
           onChange={(v) => setDraft((d) => ({ ...d, updateTitle: v }))}
-          placeholder="يتوفر تحديث جديد للتطبيق"
+          placeholder="يتوفر إصدار جديد للتطبيق"
         />
 
         <Field
@@ -164,44 +369,13 @@ export default function UpdateSettings() {
           placeholder="أضفنا مميزات جديدة وتحسينات سريعة وتجربة تسوق أفضل..."
         />
 
-        <Field
-          label="رابط التحديث على المتجر (Google Play / App Store)"
-          value={draft.updateUrl ?? ""}
-          onChange={(v) => setDraft((d) => ({ ...d, updateUrl: v }))}
-          placeholder="https://play.google.com/store/apps/details?id=com.shamstex.app"
-        />
-
         <View
           style={{
             flexDirection: "row-reverse",
-            gap: 10,
-            marginTop: 8,
+            marginTop: 4,
             marginBottom: 4,
           }}
         >
-          <Pressable
-            onPress={() => setDraft((d) => ({ ...d, updateUrl: DEFAULT_PLAY_STORE_URL }))}
-            style={({ pressed }) => ({
-              backgroundColor: colors.input,
-              borderWidth: 1,
-              borderColor: colors.border,
-              paddingVertical: 8,
-              paddingHorizontal: 12,
-              borderRadius: 8,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <Text
-              style={{
-                color: colors.gold,
-                fontFamily: "Cairo_600SemiBold",
-                fontSize: 12,
-              }}
-            >
-              استخدام رابط Google Play الافتراضي
-            </Text>
-          </Pressable>
-
           <Pressable
             onPress={() => setShowFlexiblePreview(true)}
             style={({ pressed }) => ({
@@ -225,7 +399,7 @@ export default function UpdateSettings() {
                 fontSize: 12,
               }}
             >
-              معاينة الرسالة الآن
+              معاينة رسالة التحديث الاختياري
             </Text>
           </Pressable>
         </View>
@@ -268,13 +442,13 @@ export default function UpdateSettings() {
           <Switch
             value={draft.forceUpdateEnabled ?? false}
             onValueChange={(val) => setDraft((d) => ({ ...d, forceUpdateEnabled: val }))}
-            trackColor={{ false: colors.border, true: "#E74C3C" }}
-            thumbColor={draft.forceUpdateEnabled ? "#FFF" : "#888"}
+            trackColor={{ false: colors.border, true: colors.gold }}
+            thumbColor={draft.forceUpdateEnabled ? "#0A0A0A" : "#888"}
           />
         </View>
 
         <Field
-          label="الحد الأدنى لنسخة التطبيق (Min Version)"
+          label="الحد الأدنى لنسخة التطبيق المطلوبة (إجباري)"
           value={draft.minVersion ?? ""}
           onChange={(v) => setDraft((d) => ({ ...d, minVersion: v }))}
           placeholder="مثال: 1.1.0"
@@ -294,55 +468,43 @@ export default function UpdateSettings() {
           </Text>
         )}
 
-        {minVersionExceedsCurrent ? (
+        {minVersionExceedsCurrent && (
           <View
             style={{
-              backgroundColor: "#E74C3C18",
+              backgroundColor: "#E74C3C22",
               borderWidth: 1,
-              borderColor: "#E74C3C66",
-              borderRadius: 10,
-              padding: 12,
-              marginBottom: 12,
+              borderColor: "#E74C3C",
+              padding: 10,
+              borderRadius: 8,
+              marginBottom: 10,
             }}
           >
             <Text
               style={{
                 color: "#E74C3C",
-                fontFamily: "Cairo_700Bold",
-                fontSize: 13,
-                textAlign: "right",
-              }}
-            >
-              ⚠️ تحذير مهم:
-            </Text>
-            <Text
-              style={{
-                color: "#E74C3C",
-                fontFamily: "Cairo_400Regular",
                 fontSize: 12,
+                fontFamily: "Cairo_600SemiBold",
                 textAlign: "right",
-                marginTop: 2,
-                lineHeight: 18,
               }}
             >
-              الرقم المدخل ({minVersionNorm}) أعلى من نسخة التطبيق الحالية ({APP_VERSION}). تفعيل هذا الخيار سيقفل التطبيق على جميع المستخدمين الحاليين فوراً حتى ينزلوا التحديث الجديد من المتجر.
+              تنبيه: النسخة التي أدخلتها ({draft.minVersion}) أعلى من نسخة التطبيق الحالية ({APP_VERSION}). تفعيل هذا القفل سيمنع العملاء الذين يملكون النسخة الحالية حتى تصدر النسخة الجديدة على المتجر.
             </Text>
           </View>
-        ) : null}
+        )}
 
         <View
           style={{
             flexDirection: "row-reverse",
-            gap: 10,
             marginTop: 4,
+            marginBottom: 4,
           }}
         >
           <Pressable
             onPress={() => setShowForcePreview(true)}
             style={({ pressed }) => ({
-              backgroundColor: colors.input,
+              backgroundColor: colors.gold + "22",
               borderWidth: 1,
-              borderColor: colors.border,
+              borderColor: colors.gold,
               paddingVertical: 8,
               paddingHorizontal: 12,
               borderRadius: 8,
@@ -352,11 +514,11 @@ export default function UpdateSettings() {
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <Icon name="eye" size={14} color={colors.foreground} />
+            <Icon name="eye" size={14} color={colors.gold} />
             <Text
               style={{
-                color: colors.foreground,
-                fontFamily: "Cairo_600SemiBold",
+                color: colors.gold,
+                fontFamily: "Cairo_700Bold",
                 fontSize: 12,
               }}
             >
@@ -367,12 +529,22 @@ export default function UpdateSettings() {
       </Card>
 
       {/* Previews */}
-      <FlexibleUpdateModal
-        preview
-        visibleOverride={showFlexiblePreview}
-        onClosePreview={() => setShowFlexiblePreview(false)}
-        draftSettings={draft}
-      />
+      {showMaintenancePreview && (
+        <MaintenanceScreen
+          preview
+          onClosePreview={() => setShowMaintenancePreview(false)}
+          draftSettings={draft}
+        />
+      )}
+
+      {showFlexiblePreview && (
+        <FlexibleUpdateModal
+          preview
+          visibleOverride
+          onClosePreview={() => setShowFlexiblePreview(false)}
+          draftSettings={draft}
+        />
+      )}
 
       {showForcePreview && (
         <ForceUpdateScreen

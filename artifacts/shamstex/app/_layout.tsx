@@ -27,6 +27,7 @@ import OfflineGate from "@/components/OfflineGate";
 import LoadingScreen from "@/components/LoadingScreen";
 import RoleSwitchOverlay from "@/components/RoleSwitchOverlay";
 import ForceUpdateScreen from "@/components/ForceUpdateScreen";
+import MaintenanceScreen from "@/components/MaintenanceScreen";
 import FlexibleUpdateModal from "@/components/FlexibleUpdateModal";
 import { checkSilentOtaUpdate } from "@/lib/otaUpdates";
 import EditCountdownBar from "@/components/EditCountdownBar";
@@ -152,9 +153,17 @@ function RootLayoutNav() {
     return <LoadingScreen />;
   }
 
+  // Admin check: admins bypass maintenance and force-update so they can manage settings
+  const isAdmin = user?.role === "admin";
+
+  // Maintenance gate: when enabled, blocks non-admin users so admin can repair/update peacefully
+  const isMaintenanceActive = (settings as any)?.maintenanceModeEnabled === true;
+  if (!isAdmin && isMaintenanceActive) {
+    return <MaintenanceScreen />;
+  }
+
   // Force-update gate runs only after settings have loaded, and admins bypass it
   // so they can correct a mistaken minVersion from the admin panel.
-  const isAdmin = user?.role === "admin";
   const isForceRequired = isUpdateRequired(
     (settings as any)?.minVersion,
     (settings as any)?.forceUpdateEnabled
