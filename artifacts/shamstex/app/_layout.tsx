@@ -14,7 +14,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { I18nManager, Platform, View, Text, TextInput } from "react-native";
+import { I18nManager, Platform, View, Text, TextInput, StyleSheet, Pressable } from "react-native";
 
 // Lock font scaling globally to preserve UI layouts across all device accessibility settings
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -145,12 +145,8 @@ function RootLayoutNav() {
     }
   }, [splashDone, isLoading, user]);
 
-  if (!splashDone) {
+  if (!splashDone || isLoading) {
     return <SplashScreenComponent onFinish={() => setSplashDone(true)} />;
-  }
-
-  if (isLoading) {
-    return <LoadingScreen />;
   }
 
   // Admin check: admins bypass maintenance and force-update so they can manage settings
@@ -158,9 +154,6 @@ function RootLayoutNav() {
 
   // Maintenance gate: when enabled, blocks non-admin users so admin can repair/update peacefully
   const isMaintenanceActive = (settings as any)?.maintenanceModeEnabled === true;
-  if (!isAdmin && isMaintenanceActive) {
-    return <MaintenanceScreen />;
-  }
 
   // Force-update gate runs only after settings have loaded, and admins bypass it
   // so they can correct a mistaken minVersion from the admin panel.
@@ -168,9 +161,6 @@ function RootLayoutNav() {
     (settings as any)?.minVersion,
     (settings as any)?.forceUpdateEnabled
   );
-  if (!isAdmin && isForceRequired) {
-    return <ForceUpdateScreen />;
-  }
 
   return (
     <View style={{ flex: 1 }}>
@@ -217,6 +207,65 @@ function RootLayoutNav() {
       <NotificationBanner />
       <RoleSwitchOverlay />
       <OfflineGate />
+      {!isAdmin && isMaintenanceActive && (
+        <View style={[StyleSheet.absoluteFillObject, { zIndex: 99998 }]} pointerEvents="auto">
+          <MaintenanceScreen />
+        </View>
+      )}
+      {!isAdmin && isForceRequired && (
+        <View style={[StyleSheet.absoluteFillObject, { zIndex: 99997 }]} pointerEvents="auto">
+          <ForceUpdateScreen />
+        </View>
+      )}
+      {isAdmin && isMaintenanceActive && (
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 99990,
+            backgroundColor: "#E74C3C",
+            paddingTop: Platform.OS === "ios" ? 48 : 28,
+            paddingBottom: 8,
+            paddingHorizontal: 16,
+            flexDirection: "row-reverse",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+          pointerEvents="box-none"
+        >
+          <Text
+            style={{
+              color: "#FFF",
+              fontFamily: "Cairo_700Bold",
+              fontSize: 12,
+              textAlign: "right",
+            }}
+          >
+            ⚠️ وضع الصيانة مفعّل (العملاء محجوبون - أنت متصل كمدير)
+          </Text>
+          <Pressable
+            onPress={() => router.push("/admin/settings/update" as any)}
+            style={{
+              backgroundColor: "rgba(0,0,0,0.3)",
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 6,
+            }}
+          >
+            <Text
+              style={{
+                color: "#FFF",
+                fontFamily: "Cairo_600SemiBold",
+                fontSize: 11,
+              }}
+            >
+              إلغاء أو تعديل
+            </Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
