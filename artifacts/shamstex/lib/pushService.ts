@@ -46,7 +46,7 @@ async function initHandler() {
       handleNotification: async () => ({
         shouldPlaySound: true,
         shouldShowAlert: true,
-        shouldSetBadge: true,
+        shouldSetBadge: false,
         shouldShowBanner: true,
         shouldShowList: true,
       }),
@@ -213,7 +213,6 @@ export async function sendExpoPush(
     priority: "high",
     channelId,
     data: data ?? {},
-    badge: 1,
   }));
 
   // Send individually via Promise.allSettled so a token mismatch or error on one
@@ -488,3 +487,32 @@ export async function notifyOrderRelevantStaff(
 }
 
 export const notifyAssignedStaff = notifyOrderRelevantStaff;
+
+/**
+ * Update or clear the app icon badge count on iOS and Android.
+ * Passing 0 clears the badge completely from the home screen icon.
+ */
+export async function syncAppBadge(count: number = 0): Promise<void> {
+  try {
+    if (Platform.OS === "web") return;
+    const Notifications = await getNotifications();
+    if (!Notifications) return;
+    await Notifications.setBadgeCountAsync(Math.max(0, count));
+  } catch (err) {
+    // Silently handle if device or simulator doesn't support badges
+  }
+}
+
+/**
+ * Dismisses all delivered notification banners from the device notification center
+ * and resets the app icon badge to 0.
+ */
+export async function dismissAllNotifications(): Promise<void> {
+  try {
+    if (Platform.OS === "web") return;
+    const Notifications = await getNotifications();
+    if (!Notifications) return;
+    await Notifications.dismissAllNotificationsAsync();
+    await Notifications.setBadgeCountAsync(0);
+  } catch {}
+}

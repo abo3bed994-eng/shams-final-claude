@@ -14,7 +14,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
@@ -63,6 +63,7 @@ const FALLBACK_TEMPLATES = [
 
 export default function AdminNotificationsScreen() {
   useAdminGuard("send_notifications");
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { addNotification, notifications, registeredCustomers, user, settings, setSettings } = useApp();
@@ -138,9 +139,24 @@ export default function AdminNotificationsScreen() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [showUserPicker, setShowUserPicker] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabKey>("compose");
+  const [activeTab, setActiveTab] = useState<TabKey>(tab === "welcome" ? "compose" : "compose");
+  const [welcomeTitle, setWelcomeTitle] = useState("");
+  const [welcomeBody, setWelcomeBody] = useState("");
+  const [welcomeEnabled, setWelcomeEnabled] = useState(true);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [sentCount, setSentCount] = useState(0);
+  React.useEffect(() => {
+    const welcome = settings.welcomeNotification;
+    setWelcomeTitle(welcome?.title ?? "أهلاً بك في شمس تكس");
+    setWelcomeBody(welcome?.body ?? "يسعدنا انضمامك إلينا. نتمنى لك تجربة تسوق ممتعة.");
+    setWelcomeEnabled(welcome?.enabled !== false);
+  }, [settings.welcomeNotification]);
+
+  React.useEffect(() => {
+    if (tab === "welcome") setActiveTab("compose");
+  }, [tab]);
+
   const successAnim = useRef(new Animated.Value(0)).current;
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -362,7 +378,56 @@ export default function AdminNotificationsScreen() {
         </View>
       )}
 
-      {activeTab === "compose" ? (
+      {activeTab === "compose" && tab === "welcome" ? (
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPad + 40 }]} keyboardShouldPersistTaps="handled">
+          <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
+            <View style={styles.sectionHeader}>
+              <Icon name="gift" size={18} color={colors.gold} />
+              <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: "Cairo_700Bold" }]}>رسالة الترحيب للمسجلين الجدد</Text>
+            </View>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", textAlign: "right", marginBottom: 12 }}>
+              تُرسل مرة واحدة فقط عند إنشاء حساب عميل جديد.
+            </Text>
+            <Pressable onPress={() => setWelcomeEnabled((value) => !value)} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, marginBottom: 14 }}>
+              <Icon name={welcomeEnabled ? "check-square" : "square"} size={20} color={welcomeEnabled ? colors.gold : colors.mutedForeground} />
+              <Text style={{ color: colors.foreground, fontFamily: "Cairo_500Medium" }}>تفعيل رسالة الترحيب</Text>
+            </Pressable>
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium" }]}>عنوان الرسالة</Text>
+            <AppTextInput
+              value={welcomeTitle}
+              onChangeText={setWelcomeTitle}
+              placeholder="عنوان الترحيب"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="right"
+              style={[styles.textArea, { height: 52, color: colors.foreground, backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4, fontFamily: "Cairo_400Regular" }]}
+            />
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium", marginTop: 12 }]}>نص الرسالة</Text>
+            <AppTextInput
+              value={welcomeBody}
+              onChangeText={setWelcomeBody}
+              placeholder="اكتب رسالة الترحيب"
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              textAlign="right"
+              textAlignVertical="top"
+              style={[styles.textArea, { color: colors.foreground, backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4, fontFamily: "Cairo_400Regular" }]}
+            />
+            <Pressable
+              onPress={async () => {
+                try {
+                  await setSettings({ ...settings, welcomeNotification: { enabled: welcomeEnabled, title: welcomeTitle.trim(), body: welcomeBody.trim() } });
+                  Alert.alert("تم الحفظ", "تم حفظ رسالة الترحيب للمستخدمين الجدد.");
+                } catch {
+                  Alert.alert("تعذر الحفظ", "تحقق من الاتصال ثم أعد المحاولة.");
+                }
+              }}
+              style={{ marginTop: 16, padding: 14, alignItems: "center", backgroundColor: colors.gold, borderRadius: colors.radius - 4 }}
+            >
+              <Text style={{ color: "#111", fontFamily: "Cairo_700Bold" }}>حفظ رسالة الترحيب</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      ) : activeTab === "compose" ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingBottom: bottomPad + 40 }]}

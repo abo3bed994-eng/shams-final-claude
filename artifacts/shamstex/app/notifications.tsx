@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { dismissAllNotifications } from "@/lib/pushService";
 import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import Icon from "@/components/Icon";
@@ -19,6 +20,7 @@ export default function NotificationsScreen() {
   const visibleNotifications = useMemo(() => filterNotificationsForUser(notifications, user), [notifications, user]);
 
   useEffect(() => {
+    dismissAllNotifications().catch(() => {});
     if (!markedRef.current && visibleNotifications.some((n) => !isNotifReadForUser(n))) {
       markedRef.current = true;
       markAllNotificationsRead();

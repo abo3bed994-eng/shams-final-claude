@@ -3,7 +3,8 @@ import { setSecureItem, getSecureItem, deleteSecureItem } from "@/lib/secureStor
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform } from "react-native";
 import { FS } from "@/lib/firebase";
-import { notifyStaffNewOrder, notifyUserByPhone, notifyByRoles, notifyAll, notifyAssignedStaff, notifyOrderRelevantStaff } from "@/lib/pushService";
+import { notifyStaffNewOrder, notifyUserByPhone, notifyByRoles, notifyAll, notifyAssignedStaff, notifyOrderRelevantStaff, syncAppBadge } from "@/lib/pushService";
+import { filterNotificationsForUser } from "@/lib/notificationFilter";
 import { canonicalPhone, samePhone, migrateLocalToE164 } from "@/lib/phoneUtils";
 import { isWithinWorkingHours } from "@/lib/workingHours";
 import { EDIT_WINDOW_MS, acceptStaffAvailability, computeItemsTotal } from "@/lib/editOrder";
@@ -70,6 +71,8 @@ export interface User {
   branchId?: string;
   canHandleShipping?: boolean;
   supervisorScope?: "branch" | "all";
+  welcomeNotifSent?: boolean;
+  welcomeNotifPending?: boolean;
 }
 
 export interface ColorOption {
@@ -402,6 +405,11 @@ export interface AppSettings {
   suspendOrdersOutsideHours?: boolean;
   notificationTemplates?: { id: string; title: string; body: string }[];
   priceMenu?: PriceMenuSettings;
+  welcomeNotification?: {
+    enabled?: boolean;
+    title?: string;
+    body?: string;
+  };
 }
 
 export interface PriceMenuSettings {
@@ -487,6 +495,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   maintenanceTitle: "",
   maintenanceMessage: "",
 
+  welcomeNotification: {
+    enabled: true,
+    title: "أهلاً بك في شمس تكس 🌸",
+    body: "يسعدنا انضمامك إلى شمس تكس! تصفح أفخر أنواع الأقمشة واستمتع بتجربة تسوق فريدة ومميزة.",
+  },
+
   globalColors: [
     { name: "أبيض", hex: "#FFFFFF", quantity: 50 },
     { name: "أسود", hex: "#0A0A0A", quantity: 50 },
@@ -509,6 +523,7 @@ interface AppContextType {
   registeredCustomers: User[];
   findCustomerByPhone: (phone: string) => User | undefined;
   registerCustomer: (user: User) => Promise<void>;
+  sendWelcomeNotificationIfNeeded: (user: User) => Promise<void>;
   updateRegisteredCustomer: (user: User) => void;
   purgeCustomerCache: (phone: string) => void;
   deleteRegisteredCustomer: (phone: string) => void;
@@ -695,6 +710,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const presenceUserRef = useRef<User | null>(null);
   presenceUserRef.current = user;
   const [registeredCustomers, setRegisteredCustomersState] = useState<User[]>([]);
+  const welcomeNotificationInFlightRef = React.useRef(new Set<string>());
   const registeredCustomersRef = React.useRef<User[]>([]);
   registeredCustomersRef.current = registeredCustomers;
   const [products, setProductsState] = useState<Product[]>(SAMPLE_PRODUCTS);
@@ -936,6 +952,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         setNotifications(freshNotifs);
         AsyncStorage.setItem("notifications", JSON.stringify(freshNotifs)).catch(() => {});
+        if (userRef.current) {
+          const visible = filterNotificationsForUser(freshNotifs, userRef.current);
+          const unreadCount = visible.filter((item) => !item.read && !readNotifIdsRef.current.has(item.id)).length;
+          syncAppBadge(unreadCount).catch(() => {});
+        }
         {
           const me = userRef.current;
           const meIsStaff = !!me && me.role !== "customer" && me.role !== "merchant";
@@ -1369,7 +1390,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (productsData) setProductsState(JSON.parse(productsData));
       if (ordersData) setOrdersState(JSON.parse(ordersData));
       if (tabsData) setTabsState(JSON.parse(tabsData));
-      if (notificationsData) setNotifications(JSON.parse(notificationsData));
+      if (notificationsData) {
+        const parsedNotifs = JSON.parse(notificationsData);
+        setNotifications(parsedNotifs);
+        if (userData) {
+          try {
+            const parsedUser = JSON.parse(userData);
+            const visible = filterNotificationsForUser(parsedNotifs, parsedUser);
+            const unreadCount = visible.filter((item) => !item.read).length;
+            syncAppBadge(unreadCount).catch(() => {});
+          } catch {
+            syncAppBadge(0).catch(() => {});
+          }
+        }
+      } else {
+        syncAppBadge(0).catch(() => {});
+      }
       if (returnRequestsData) setReturnRequests(JSON.parse(returnRequestsData));
       if (settingsData) {
         const parsed = JSON.parse(settingsData);
@@ -1438,7 +1474,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const tokenData = await Notifications.getExpoPushTokenAsync({ projectId }).catch(() => null);
           if (tokenData?.data) tokenToClear = tokenData.data;
           await Notifications.dismissAllNotificationsAsync().catch(() => {});
+          await Notifications.setBadgeCountAsync(0).catch(() => {});
         } catch {}
+        syncAppBadge(0).catch(() => {});
 
         const phoneToClean = prev?.phone || (await AsyncStorage.getItem("@shamstex/active_push_phone").catch(() => null));
         if (phoneToClean) {
@@ -3100,6 +3138,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNotifications(updated);
       await AsyncStorage.setItem("notifications", JSON.stringify(updated));
       FS.saveNotification(notification).catch(() => {});
+      if (userRef.current) {
+        const visible = filterNotificationsForUser(updated, userRef.current);
+        const unreadCount = visible.filter((item) => !item.read && !readNotifIdsRef.current.has(item.id)).length;
+        await syncAppBadge(unreadCount);
+      }
 
       // Trigger phone notification tray + elegant sound for the current device.
       // IMPORTANT: only fire immediately for notifications explicitly aimed at
@@ -3133,6 +3176,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const sendWelcomeNotificationIfNeeded = useCallback(
+    async (targetUser: User) => {
+      const existingUser =
+        registeredCustomers.find((item) => item.id === targetUser.id) ??
+        findCustomerByPhone(targetUser.phone) ??
+        targetUser;
+      if (!existingUser || !existingUser.welcomeNotifPending || existingUser.welcomeNotifSent || welcomeNotificationInFlightRef.current.has(existingUser.id)) return;
+      if (notificationsRef.current.some((item) => item.id === `welcome_${existingUser.id}`)) return;
+      welcomeNotificationInFlightRef.current.add(existingUser.id);
+
+      const welcomeSettings = settings.welcomeNotification;
+      if (welcomeSettings?.enabled === false) {
+        updateRegisteredCustomer({ ...existingUser, welcomeNotifSent: true, welcomeNotifPending: false });
+        welcomeNotificationInFlightRef.current.delete(existingUser.id);
+        return;
+      }
+      const title = welcomeSettings?.title?.trim() || "أهلاً بك في شمس تكس";
+      const body = welcomeSettings?.body?.trim() || "يسعدنا انضمامك إلينا. نتمنى لك تجربة تسوق ممتعة.";
+      const markedUser = { ...existingUser, welcomeNotifSent: true, welcomeNotifPending: false };
+      updateRegisteredCustomer(markedUser);
+
+      const welcome: Notification = {
+        id: `welcome_${existingUser.id}`,
+        title,
+        body,
+        createdAt: new Date().toISOString(),
+        read: false,
+        targetUserId: existingUser.id,
+        targetUserPhone: migrateLocalToE164(existingUser.phone),
+        sourceUserId: "system",
+      };
+
+      try {
+        await addNotification(welcome);
+      } finally {
+        welcomeNotificationInFlightRef.current.delete(existingUser.id);
+      }
+    },
+    [registeredCustomers, settings.welcomeNotification, findCustomerByPhone, updateRegisteredCustomer, addNotification]
+  );
+
   const markNotificationRead = useCallback(
     async (id: string) => {
       // Track in per-user local set so we don't depend on Firestore's shared
@@ -3147,6 +3231,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNotifications(updated);
       await AsyncStorage.setItem("notifications", JSON.stringify(updated));
       FS.markNotificationReadFlag(id).catch(() => {});
+      if (userRef.current) {
+        const visible = filterNotificationsForUser(notificationsRef.current, userRef.current);
+        const unreadCount = visible.filter((item) => item.id !== id && !item.read && !next.has(item.id)).length;
+        syncAppBadge(unreadCount).catch(() => {});
+      }
     },
     [persistReadNotifIds]
   );
@@ -3166,6 +3255,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNotifications(updated);
       AsyncStorage.setItem("notifications", JSON.stringify(updated)).catch(() => {});
       FS.batchMarkRead(unreadIds).catch(() => {});
+      syncAppBadge(0).catch(() => {});
     },
     [persistReadNotifIds]
   );
@@ -3300,6 +3390,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         registeredCustomers,
         findCustomerByPhone,
         registerCustomer,
+        sendWelcomeNotificationIfNeeded,
         updateRegisteredCustomer,
         purgeCustomerCache,
         deleteRegisteredCustomer,

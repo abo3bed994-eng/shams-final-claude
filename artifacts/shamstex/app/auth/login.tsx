@@ -49,7 +49,7 @@ const isOwnerPhone = (phone: string) => {
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { setUser, findCustomerByPhone, registerCustomer, updateRegisteredCustomer, purgeCustomerCache, settings, setCustomerPin, verifyCustomerPin, language, theme, setTheme } = useApp();
+  const { setUser, findCustomerByPhone, registerCustomer, updateRegisteredCustomer, purgeCustomerCache, sendWelcomeNotificationIfNeeded, settings, setCustomerPin, verifyCustomerPin, language, theme, setTheme } = useApp();
   const systemScheme = useColorScheme();
   const themeResolved: "dark" | "light" =
     theme === "system" ? (systemScheme === "light" ? "light" : "dark") : theme;
@@ -557,6 +557,7 @@ export default function LoginScreen() {
           name: name.trim(),
           role: "customer" as const,
           registeredAt: new Date().toISOString(),
+          welcomeNotifPending: true,
         };
       }
       if (existing) {
@@ -582,6 +583,7 @@ export default function LoginScreen() {
       name: trimmed,
       role: (isOwner ? "admin" : "customer") as "admin" | "customer",
       registeredAt: new Date().toISOString(),
+      welcomeNotifPending: !isOwner,
     };
     if (isOwner) {
       // Force-update so an old customer record gets upgraded — owners skip PIN.
@@ -704,6 +706,9 @@ export default function LoginScreen() {
       await registerCustomer(userToSet);
     }
     await setUser(userToSet);
+    if (!ownerOverride && userToSet.role === "customer" && userToSet.welcomeNotifPending) {
+      await sendWelcomeNotificationIfNeeded(userToSet);
+    }
     setLoading(false);
     router.replace("/(tabs)");
   };

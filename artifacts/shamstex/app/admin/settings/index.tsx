@@ -22,6 +22,7 @@ const ITEMS: { key: string; title: string; icon: string; route: string }[] = [
   { key: "shipping", title: "شركات الشحن", icon: "truck", route: "/admin/settings/shipping" },
   { key: "payment", title: "إعدادات الدفع", icon: "wallet", route: "/admin/settings/payment" },
   { key: "update", title: "تحديثات التطبيق (إجباري واختياري)", icon: "download", route: "/admin/settings/update" },
+  { key: "welcome", title: "رسالة الترحيب للمستخدمين الجدد", icon: "gift", route: "/admin/notifications?tab=welcome" },
 ];
 
 export default function SettingsHub() {
