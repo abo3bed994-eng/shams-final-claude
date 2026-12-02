@@ -63,6 +63,7 @@ const PERMISSION_LABELS: Record<EmployeePermission, string> = {
   view_price_menu: "عرض قائمة الأسعار",
   revert_final: "التراجع عن الشحن/التسليم",
   force_advance_order: "الاستمرار على أي حال (تجاوز موافقة العميل)",
+  bypass_maintenance: "تجاوز وضع الصيانة",
 };
 
 const EMPLOYEE_PERMISSIONS: EmployeePermission[] = [
@@ -109,6 +110,7 @@ const SUPERVISOR_GRANTABLE: EmployeePermission[] = [
   ...SUPERVISOR_PERMISSIONS,
   "revert_final",
   "force_advance_order",
+  "bypass_maintenance",
 ];
 
 const DEMO_STAFF: User[] = [
@@ -871,6 +873,13 @@ export default function AdminUsersScreen() {
               </View>
             )}
 
+            <View style={styles.dateRow}>
+              <Icon name="clock" size={12} color={colors.mutedForeground + "99"} />
+              <Text style={{ color: colors.mutedForeground + "99", fontFamily: "Cairo_400Regular", fontSize: 11 }}>
+                آخر ظهور: {u.lastSeenAt ? formatRelative(u.lastSeenAt) : "لم يسجل الدخول بعد"}
+              </Text>
+            </View>
+
             {renderNameEdit(u, handleSaveCustomerName)}
 
             <Text style={[styles.expandLabel, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium" }]}>
@@ -1063,6 +1072,12 @@ export default function AdminUsersScreen() {
                 </Text>
               </View>
             )}
+            <View style={styles.dateRow}>
+              <Icon name="clock" size={12} color={colors.mutedForeground + "99"} />
+              <Text style={{ color: colors.mutedForeground + "99", fontFamily: "Cairo_400Regular", fontSize: 11 }}>
+                آخر ظهور: {u.lastSeenAt ? formatRelative(u.lastSeenAt) : "لم يسجل الدخول بعد"}
+              </Text>
+            </View>
             {!PROTECTED_PHONES.includes(u.phone) && renderNameEdit(u, handleSaveStaffName)}
             {!PROTECTED_PHONES.includes(u.phone) && user?.role === "admin" && (
               <View style={{ gap: 8 }}>

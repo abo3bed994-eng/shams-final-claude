@@ -26,6 +26,7 @@ import { COUNTRIES, DEFAULT_COUNTRY, Country } from "@/lib/countries";
 import { isValidLocal, toE164, migrateLocalToE164, samePhone } from "@/lib/phoneUtils";
 import { startPhoneSignIn, getCurrentAuthPhone, subscribeAuthChange, PhoneAuthConfirmation } from "@/lib/phoneAuth";
 import { cardShadow } from "@/constants/shadows";
+import { notifyByRoles } from "@/lib/pushService";
 
 type Step = "phone" | "otp" | "name" | "enterPin" | "setPin";
 
@@ -574,6 +575,7 @@ export default function LoginScreen() {
 
   // ---------- New customer name ----------
   const handleNameSubmit = async () => {
+    if (loading) return;
     const trimmed = name.trim();
     if (trimmed.length < 2) return;
     const isOwner = isOwnerPhone(e164Phone);
@@ -600,6 +602,12 @@ export default function LoginScreen() {
         registerCustomer(newUser),
         new Promise((resolve) => setTimeout(resolve, 10000)),
       ]);
+      notifyByRoles(
+        ["admin"],
+        "حساب جديد",
+        `سجّل مستخدم جديد: ${trimmed} (${e164Phone})`,
+        { type: "new_account", phone: e164Phone }
+      ).catch(() => {});
     } finally {
       setLoading(false);
     }
@@ -660,6 +668,7 @@ export default function LoginScreen() {
       branchId: resolvedBranchId,
       canHandleShipping: resolvedShipping,
       supervisorScope: resolvedScope,
+      lastSeenAt: new Date().toISOString(),
       sessionToken,
     };
     // Sessions MUST be keyed by the E.164 phone so firestore.rules

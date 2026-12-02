@@ -152,8 +152,11 @@ function RootLayoutNav() {
   // Admin check: admins bypass maintenance and force-update so they can manage settings
   const isAdmin = user?.role === "admin";
 
-  // Maintenance gate: when enabled, blocks non-admin users so admin can repair/update peacefully
+  // Maintenance gate: admins always bypass; supervisors bypass only when explicitly granted.
   const isMaintenanceActive = (settings as any)?.maintenanceModeEnabled === true;
+  const canBypassMaintenance =
+    isAdmin ||
+    (user?.role === "supervisor" && (user.permissions ?? []).includes("bypass_maintenance"));
 
   // Force-update gate runs only after settings have loaded, and admins bypass it
   // so they can correct a mistaken minVersion from the admin panel.
@@ -207,7 +210,7 @@ function RootLayoutNav() {
       <NotificationBanner />
       <RoleSwitchOverlay />
       <OfflineGate />
-      {!isAdmin && isMaintenanceActive && (
+      {!canBypassMaintenance && isMaintenanceActive && (
         <View style={[StyleSheet.absoluteFillObject, { zIndex: 99998 }]} pointerEvents="auto">
           <MaintenanceScreen />
         </View>

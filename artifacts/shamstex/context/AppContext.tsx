@@ -28,7 +28,8 @@ export type EmployeePermission =
   | "toggle_price_view"
   | "view_price_menu"
   | "revert_final"
-  | "force_advance_order";
+  | "force_advance_order"
+  | "bypass_maintenance";
 
 export interface SavedAddress {
   id: string;
@@ -58,6 +59,7 @@ export interface User {
   permissions?: EmployeePermission[];
   upgradeStatus?: "pending" | "approved" | "rejected";
   registeredAt?: string;
+  lastSeenAt?: string;
   city?: string;
   notes?: string;
   sessionToken?: string;

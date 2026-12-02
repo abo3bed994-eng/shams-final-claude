@@ -45,6 +45,16 @@ export default function CartScreen() {
   const [weightTexts, setWeightTexts] = useState<Record<string, string>>({});
 
   // Companion editing in cart
+  const getMaxCompanionPercentage = (item: CartItem, companion: NonNullable<CartItem["companions"]>[number]) => {
+    const configuredMax = settings.companionMaterials?.find((material) => material.id === companion.materialId)?.maxPercentage ?? 100;
+    const baseAmount = item.orderType === "weight"
+      ? (item.weight ?? 0)
+      : (item.actualWeight ?? item.quantity * (item.unit === "meter" ? 100 : 20));
+    const stockMax = companion.availableQuantity != null && baseAmount > 0
+      ? (companion.availableQuantity / baseAmount) * 100
+      : 100;
+    return Math.max(0, Math.min(100, configuredMax, stockMax));
+  };
 
   const handleUpdateCompanionPct = (productId: string, colorName: string, compIndex: number, newPct: number) => {
     setCart(
@@ -52,13 +62,8 @@ export default function CartScreen() {
         if (it.productId !== productId || it.colorName !== colorName) return it;
         const comps = (it.companions ?? []).map((c, cIdx) => {
           if (cIdx !== compIndex) return c;
-          const baseAmount = it.orderType === "weight"
-            ? (it.weight ?? 0)
-            : (it.actualWeight ?? it.quantity * (it.unit === "meter" ? 100 : 20));
-          const maxPct = c.availableQuantity != null && baseAmount > 0
-            ? Math.min(100, (c.availableQuantity / baseAmount) * 100)
-            : 100;
-          return { ...c, percentage: Math.min(newPct, maxPct), manualWeight: false };
+          const maxPct = getMaxCompanionPercentage(it, c);
+          return { ...c, percentage: Math.min(Math.max(0, newPct), maxPct), manualWeight: false };
         });
         return withRecalculatedCompanions({ ...it, companions: comps });
       })
@@ -1159,12 +1164,7 @@ export default function CartScreen() {
 
                                 <Pressable
                                   onPress={() => {
-                                    const baseAmount = item.orderType === "weight"
-                                      ? (item.weight ?? 0)
-                                      : (item.actualWeight ?? item.quantity * (item.unit === "meter" ? 100 : 20));
-                                    const maxPct = companion.availableQuantity != null && baseAmount > 0
-                                      ? Math.min(100, (companion.availableQuantity / baseAmount) * 100)
-                                      : 100;
+                                    const maxPct = getMaxCompanionPercentage(item, companion);
                                     const nextPct = Math.min(maxPct, companion.percentage + 1);
                                     handleUpdateCompanionPct(item.productId, item.colorName, compIndex, nextPct);
                                   }}
@@ -1213,6 +1213,27 @@ export default function CartScreen() {
               </View>
             ))}
 
+            {hasPiecesOrder && !editOrderId && (
+              <View style={[styles.salesNote, { backgroundColor: colors.gold + "11", borderColor: colors.gold + "33", borderRadius: colors.radius }]}>
+                <View style={styles.salesNoteInfoRow}>
+                  <Icon name="info" size={16} color={colors.gold} />
+                  <Text style={[styles.salesNoteText, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
+                    الوزن/الأمتار التقديرية لكل ثوب
+                  </Text>
+                </View>
+                {cart.filter(i => i.orderType === "pieces").map((item, idx) => (
+                  <View key={idx} style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 2 }}>
+                    <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", fontSize: 12, textAlign: "right", flex: 1 }}>
+                      {item.productName} ({item.colorName}) × {item.quantity}
+                    </Text>
+                    <Text style={{ color: colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 12 }}>
+                      ≈ {item.quantity * (item.unit === "meter" ? 100 : 20) * item.unitPrice} ج.م
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
             <View style={[styles.notesSection, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
               <Text style={[styles.notesLabel, { color: colors.foreground, fontFamily: "Cairo_600SemiBold" }]}>
                 ملاحظات
@@ -1251,26 +1272,7 @@ export default function CartScreen() {
               </Pressable>
             )}
 
-            {hasPiecesOrder && !editOrderId && (
-              <View style={[styles.salesNote, { backgroundColor: colors.gold + "11", borderColor: colors.gold + "33", borderRadius: colors.radius }]}>
-                <View style={styles.salesNoteInfoRow}>
-                  <Icon name="info" size={16} color={colors.gold} />
-                  <Text style={[styles.salesNoteText, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
-                    الوزن/الأمتار التقديرية لكل ثوب
-                  </Text>
-                </View>
-                {cart.filter(i => i.orderType === "pieces").map((item, idx) => (
-                  <View key={idx} style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 2 }}>
-                    <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", fontSize: 12, textAlign: "right", flex: 1 }}>
-                      {item.productName} ({item.colorName}) × {item.quantity}
-                    </Text>
-                    <Text style={{ color: colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 12 }}>
-                      ≈ {item.quantity * (item.unit === "meter" ? 100 : 20) * item.unitPrice} ج.م
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
+
 
             {!editOrderId && (
               <View style={[styles.paymentSection, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>

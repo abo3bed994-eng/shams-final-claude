@@ -1,7 +1,5 @@
-import React, { useState } from "react";
+import React from "react";
 import {
-  ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   StyleSheet,
@@ -10,7 +8,6 @@ import {
 } from "react-native";
 import Icon from "@/components/Icon";
 import { useApp, AppSettings } from "@/context/AppContext";
-import { FS } from "@/lib/firebase";
 
 export interface MaintenanceScreenProps {
   preview?: boolean;
@@ -23,8 +20,7 @@ export default function MaintenanceScreen({
   onClosePreview,
   draftSettings,
 }: MaintenanceScreenProps = {}) {
-  const { settings, setSettings } = useApp();
-  const [checking, setChecking] = useState(false);
+  const { settings } = useApp();
 
   const activeSettings = preview && draftSettings ? { ...settings, ...draftSettings } : settings;
 
@@ -33,23 +29,6 @@ export default function MaintenanceScreen({
   const message =
     (activeSettings as any)?.maintenanceMessage?.trim() ||
     "نقوم حالياً بإجراء بعض التحسينات لضمان أفضل تجربة تسوق لك.\nسنعود للعمل بشكل طبيعي خلال وقت قصير جداً، شكراً لتفهمك وصبرك.";
-
-  const handleCheckAgain = async () => {
-    if (preview) {
-      Alert.alert("معاينة", "هذه معاينة تجريبية لشاشة الصيانة والإصلاح.");
-      return;
-    }
-    setChecking(true);
-    try {
-      const fresh = await FS.getSettings();
-      if (fresh) {
-        setSettings(fresh);
-      }
-    } catch {
-    } finally {
-      setChecking(false);
-    }
-  };
 
   const content = (
     <View style={styles.root}>
@@ -85,21 +64,6 @@ export default function MaintenanceScreen({
           <Icon name="clock" size={16} color="#D4AF37" />
           <Text style={styles.badgeInfoText}>جاري العمل من قبل الفريق التقني</Text>
         </View>
-
-        <Pressable
-          style={({ pressed }) => [styles.btnSecondary, pressed && { opacity: 0.8 }]}
-          onPress={handleCheckAgain}
-          disabled={checking}
-        >
-          {checking ? (
-            <ActivityIndicator size="small" color="#D4AF37" />
-          ) : (
-            <>
-              <Icon name="rotate-cw" size={18} color="#D4AF37" />
-              <Text style={styles.btnSecondaryText}>التحقق من انتهاء الصيانة</Text>
-            </>
-          )}
-        </Pressable>
 
         {preview && onClosePreview && (
           <Pressable
@@ -254,24 +218,6 @@ const styles = StyleSheet.create({
     color: "#E0D8C3",
     fontSize: 12,
     fontFamily: "Cairo_500Medium",
-  },
-  btnSecondary: {
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 24,
-    width: "100%",
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: "rgba(212, 175, 55, 0.4)",
-    backgroundColor: "rgba(212, 175, 55, 0.08)",
-  },
-  btnSecondaryText: {
-    color: "#D4AF37",
-    fontSize: 14,
-    fontFamily: "Cairo_700Bold",
   },
   closePreviewBtn: {
     marginTop: 16,
