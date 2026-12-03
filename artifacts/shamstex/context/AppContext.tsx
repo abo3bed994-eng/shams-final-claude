@@ -75,6 +75,7 @@ export interface User {
   supervisorScope?: "branch" | "all";
   welcomeNotifSent?: boolean;
   welcomeNotifPending?: boolean;
+  restockAlerts?: string[];
 }
 
 export interface ColorOption {
@@ -82,6 +83,14 @@ export interface ColorOption {
   name: string;
   hex: string;
   quantity: number;
+  // Product-level availability. `false` keeps the colour visible to customers
+  // as "غير متوفر حالياً" instead of removing it. Missing = available.
+  available?: boolean;
+}
+
+// Key stored in a customer's `restockAlerts` list for one product colour.
+export function restockKey(productId: string, colorName: string): string {
+  return `${productId}::${colorName}`;
 }
 
 export interface CompanionMaterial {
@@ -536,6 +545,9 @@ interface AppContextType {
   favorites: string[];
   isFavorite: (productId: string) => boolean;
   toggleFavorite: (productId: string) => void;
+  restockAlerts: string[];
+  toggleRestockAlert: (productId: string, colorName: string) => void;
+  setProductColorAvailability: (productId: string, colorName: string, available: boolean) => Promise<number>;
   products: Product[];
   setProducts: (products: Product[]) => Promise<void>;
   addProductOne: (product: Product) => Promise<void>;
@@ -716,6 +728,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const registeredCustomersRef = React.useRef<User[]>([]);
   registeredCustomersRef.current = registeredCustomers;
   const [products, setProductsState] = useState<Product[]>(SAMPLE_PRODUCTS);
+  const productsRef = React.useRef<Product[]>(SAMPLE_PRODUCTS);
+  productsRef.current = products;
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrdersState] = useState<Order[]>([]);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -1269,6 +1283,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       freshRecord.name !== currentUser.name ||
       JSON.stringify(freshRecord.permissions ?? []) !== JSON.stringify(currentUser.permissions ?? []) ||
       JSON.stringify(freshRecord.favorites ?? []) !== JSON.stringify(currentUser.favorites ?? []) ||
+      JSON.stringify(freshRecord.restockAlerts ?? []) !== JSON.stringify(currentUser.restockAlerts ?? []) ||
       freshRecord.branchId !== currentUser.branchId ||
       freshRecord.canHandleShipping !== currentUser.canHandleShipping ||
       freshRecord.supervisorScope !== currentUser.supervisorScope;
@@ -1767,6 +1782,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateRegisteredCustomer]
   );
 
+  // ---- "Notify me when available" (restock alerts) ----
+  // Stored on the customer's own document (same path as favorites), so no new
+  // collection or rules are needed. Staff read it through the customers list.
+  const restockAlerts = user?.restockAlerts ?? [];
+
+  const toggleRestockAlert = useCallback(
+    (productId: string, colorName: string) => {
+      const u = userRef.current;
+      if (!u) return;
+      const key = restockKey(productId, colorName);
+      const existing = u.restockAlerts ?? [];
+      const next = existing.includes(key)
+        ? existing.filter((k) => k !== key)
+        : [key, ...existing];
+      updateRegisteredCustomer({ ...u, restockAlerts: next });
+    },
+    [updateRegisteredCustomer]
+  );
+
+  // Customer side: drop alerts for colours that are available again, so the
+  // same alert is never sent twice. Only runs against real (non-sample) data
+  // and only removes keys whose product AND colour are found and available.
+  useEffect(() => {
+    const u = userRef.current;
+    if (!u || (u.role !== "customer" && u.role !== "merchant")) return;
+    const keys = u.restockAlerts ?? [];
+    if (keys.length === 0 || products === SAMPLE_PRODUCTS || products.length === 0) return;
+    const next = keys.filter((key) => {
+      const sep = key.indexOf("::");
+      if (sep <= 0) return true;
+      const pid = key.slice(0, sep);
+      const cname = key.slice(sep + 2);
+      const prod = products.find((p) => p.id === pid);
+      const col = prod?.colors?.find((c) => c.name === cname);
+      if (!prod || !col) return true;
+      return col.available === false;
+    });
+    if (next.length !== keys.length) {
+      updateRegisteredCustomer({ ...u, restockAlerts: next });
+    }
+  }, [products, user?.restockAlerts, updateRegisteredCustomer]);
+
   const deleteRegisteredCustomer = useCallback((phone: string) => {
     setRegisteredCustomersState((prev) => {
       // Delete ALL records that match canonically (handles legacy/E.164 twins).
@@ -1818,6 +1875,66 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     await FS.saveProduct(product);
   }, []);
+
+  // Staff: flip one colour between available / unavailable from the product
+  // page. When it becomes available again every customer who asked to be
+  // notified gets an in-app notification + push. Returns how many were notified.
+  const setProductColorAvailability = useCallback(
+    async (productId: string, colorName: string, available: boolean): Promise<number> => {
+      const target = productsRef.current.find((p) => p.id === productId);
+      if (!target) throw new Error("product_not_found");
+      const idx = (target.colors ?? []).findIndex((c) => c.name === colorName);
+      if (idx < 0) throw new Error("color_not_found");
+      const wasAvailable = target.colors[idx].available !== false;
+      if (wasAvailable === available) return 0;
+      const nextColors = target.colors.map((c, i) => {
+        if (i !== idx) return c;
+        if (available) {
+          const { available: _ignored, ...rest } = c;
+          return rest;
+        }
+        return { ...c, available: false };
+      });
+      await updateProductOne({ ...target, colors: nextColors });
+      if (!available) return 0;
+
+      const key = restockKey(productId, colorName);
+      const seen = new Set<string>();
+      const recipients = registeredCustomersRef.current.filter((c) => {
+        if (!c?.phone || c.banned) return false;
+        if (!(c.restockAlerts ?? []).includes(key)) return false;
+        const canon = canonicalPhone(c.phone) || c.phone;
+        if (seen.has(canon)) return false;
+        seen.add(canon);
+        return true;
+      });
+      if (recipients.length === 0) return 0;
+
+      const title = "توفر اللون الذي طلبته";
+      const body = `اللون ${colorName} من ${target.name} أصبح متوفراً الآن، يمكنك طلبه من التطبيق`;
+      const nowIso = new Date().toISOString();
+      const stamp = Date.now();
+      recipients.forEach((r, i) => {
+        const phone = migrateLocalToE164(r.phone);
+        const notif: Notification = {
+          id: `restock_${productId}_${stamp}_${i}`,
+          title,
+          body,
+          createdAt: nowIso,
+          read: false,
+          targetUserId: r.id,
+          targetUserPhone: phone,
+          sourceUserId: "system",
+        };
+        FS.saveNotification(notif).catch(() => {});
+        if (phone) {
+          notifyUserByPhone(phone, title, body, { type: "restock", productId }).catch(() => {});
+        }
+      });
+      return recipients.length;
+    },
+    [updateProductOne]
+  );
 
   const updateProductsBatch = useCallback(async (updatedProducts: Product[]) => {
     if (!updatedProducts || updatedProducts.length === 0) return;
@@ -3403,6 +3520,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         favorites,
         isFavorite,
         toggleFavorite,
+        restockAlerts,
+        toggleRestockAlert,
+        setProductColorAvailability,
         products,
         setProducts,
         addProductOne,

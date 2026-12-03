@@ -1,7 +1,9 @@
 import AppTextInput from "@/components/AppTextInput";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  InteractionManager,
   Platform,
   Pressable,
   StyleSheet,
@@ -34,6 +36,13 @@ export default function AdminProductsScreen() {
   const insets = useSafeAreaInsets();
   const { products, setProducts, deleteProductOne, updateProductOne } = useApp();
   const [search, setSearch] = useState("");
+  // Mount the heavy draggable list only after the navigation animation ends,
+  // so the screen opens instantly instead of freezing on entry.
+  const [listReady, setListReady] = useState(false);
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => setListReady(true));
+    return () => task.cancel();
+  }, []);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const filteredProducts = useMemo(() => {
@@ -46,7 +55,7 @@ export default function AdminProductsScreen() {
     );
   }, [products, search]);
 
-  const deleteProduct = (id: string, name: string) => {
+  const deleteProduct = useCallback((id: string, name: string) => {
     Alert.alert("حذف المنتج", `هل تريد حذف "${name}"؟`, [
       { text: "إلغاء", style: "cancel" },
       {
@@ -58,13 +67,14 @@ export default function AdminProductsScreen() {
         },
       },
     ]);
-  };
+  }, [deleteProductOne]);
 
-  const toggleStock = async (id: string) => {
+  // Uses the row's own product object, so the list rows don't have to be
+  // rebuilt every time any product changes.
+  const toggleStock = useCallback(async (target: Product) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const target = products.find((p) => p.id === id);
-    if (target) await updateProductOne({ ...target, inStock: !target.inStock });
-  };
+    await updateProductOne({ ...target, inStock: !target.inStock });
+  }, [updateProductOne]);
 
   const renderItem = useCallback(
     ({ item: product, drag, isActive }: RenderItemParams<Product>) => {
@@ -209,7 +219,7 @@ export default function AdminProductsScreen() {
             </View>
 
             <Pressable
-              onPress={() => toggleStock(product.id)}
+              onPress={() => toggleStock(product)}
               style={({ pressed }) => [
                 styles.stockBtn,
                 {
@@ -240,7 +250,7 @@ export default function AdminProductsScreen() {
         </ScaleDecorator>
       );
     },
-    [colors, products]
+    [colors, deleteProduct, toggleStock]
   );
 
   return (
@@ -296,9 +306,17 @@ export default function AdminProductsScreen() {
             variant="outline"
           />
         </View>
+      ) : !listReady ? (
+        <View style={styles.empty}>
+          <ActivityIndicator color={colors.gold} />
+        </View>
       ) : (
         <DraggableFlatList
           data={filteredProducts}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          updateCellsBatchingPeriod={40}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           onDragEnd={({ data }) => {

@@ -24,7 +24,7 @@ import Icon from "@/components/Icon";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { useApp, CartItem } from "@/context/AppContext";
+import { useApp, CartItem, ColorOption, restockKey } from "@/context/AppContext";
 import { sortColorsByGlobal } from "@/lib/colorUtils";
 import { discountPercent, displayPriceFor, isOnOffer } from "@/lib/pricing";
 import { metersPerKg } from "@/lib/fabric";
@@ -308,7 +308,10 @@ export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { products, user, cart, addToCart, showToast, effectivePriceMode, favorites, toggleFavorite, settings } = useApp();
+  const {
+    products, user, cart, addToCart, showToast, effectivePriceMode, favorites, toggleFavorite, settings,
+    restockAlerts, toggleRestockAlert, setProductColorAvailability, registeredCustomers,
+  } = useApp();
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartPulse = useCartPulse(cartCount);
 
@@ -330,6 +333,50 @@ export default function ProductDetailScreen() {
 
   const [selectedColors, setSelectedColors] = useState<Record<string, number>>({});
   const [colorWeights, setColorWeights] = useState<Record<string, number>>({});
+  // Colour the customer is about to subscribe to ("notify me when available").
+  const [restockConfirmColor, setRestockConfirmColor] = useState<string | null>(null);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
+
+  // Admin, or staff holding edit_products (same rule as Firestore + edit screen).
+  const canEditProducts =
+    user?.role === "admin" ||
+    ((user?.role === "employee" || user?.role === "supervisor") &&
+      (user?.permissions ?? []).includes("edit_products"));
+
+  // How many customers wait for each unavailable colour (staff view only).
+  const restockWaiting = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!canEditProducts || !product) return counts;
+    const prefix = `${product.id}::`;
+    for (const c of registeredCustomers) {
+      for (const key of c.restockAlerts ?? []) {
+        if (key.startsWith(prefix)) {
+          const name = key.slice(prefix.length);
+          counts[name] = (counts[name] ?? 0) + 1;
+        }
+      }
+    }
+    return counts;
+  }, [canEditProducts, product?.id, registeredCustomers]);
+
+  // If a colour turns unavailable while this page is open, drop it from the
+  // current selection so it can never reach the cart.
+  useEffect(() => {
+    const unavailable = displayColors.filter((c) => c.available === false).map((c) => c.name);
+    if (unavailable.length === 0) return;
+    setSelectedColors((prev) => {
+      if (!unavailable.some((n) => n in prev)) return prev;
+      const next = { ...prev };
+      unavailable.forEach((n) => delete next[n]);
+      return next;
+    });
+    setColorWeights((prev) => {
+      if (!unavailable.some((n) => n in prev)) return prev;
+      const next = { ...prev };
+      unavailable.forEach((n) => delete next[n]);
+      return next;
+    });
+  }, [displayColors]);
   const [weightTexts, setWeightTexts] = useState<Record<string, string>>({});
   const [companionPercentages, setCompanionPercentages] = useState<Record<string, Record<string, string>>>({});
   const [companionEditor, setCompanionEditor] = useState<{
@@ -468,6 +515,17 @@ export default function ProductDetailScreen() {
     if (isStaff) {
       Alert.alert("للعرض فقط", "أعضاء فريق العمل يمكنهم عرض المنتجات فقط ولا يمكنهم الطلب.");
       return;
+    }
+    {
+      const unavailableNames = new Set(product.colors.filter((c) => c.available === false).map((c) => c.name));
+      const picked = orderType === "pieces"
+        ? Object.keys(selectedColors).filter((k) => (selectedColors[k] ?? 0) > 0)
+        : Object.keys(colorWeights).filter((k) => (colorWeights[k] ?? 0) > 0);
+      const blocked = picked.filter((n) => unavailableNames.has(n));
+      if (blocked.length > 0) {
+        Alert.alert("لون غير متوفر", `${blocked.join("، ")} غير متوفر حالياً`);
+        return;
+      }
     }
     if (orderType === "pieces") {
       if (selectedColorCount === 0 || totalPieces === 0) {
@@ -733,6 +791,157 @@ export default function ProductDetailScreen() {
     return Number.isFinite(rounded) ? String(rounded) : "0";
   };
 
+  const onNotifyPress = (colorName: string) => {
+    if (!user) {
+      Alert.alert("تسجيل الدخول مطلوب", "سجّل الدخول ليصلك إشعار عند توفر اللون.", [
+        { text: "إلغاء", style: "cancel" },
+        { text: "تسجيل الدخول", onPress: () => router.push("/auth/login" as any) },
+      ]);
+      return;
+    }
+    const subscribed = restockAlerts.includes(restockKey(product.id, colorName));
+    if (subscribed) {
+      Alert.alert("إلغاء التنبيه", `هل تريد إلغاء تنبيه توفر اللون ${colorName}؟`, [
+        { text: "تراجع", style: "cancel" },
+        {
+          text: "إلغاء التنبيه",
+          style: "destructive",
+          onPress: () => {
+            toggleRestockAlert(product.id, colorName);
+            showToast("تم إلغاء التنبيه");
+          },
+        },
+      ]);
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setRestockConfirmColor(colorName);
+  };
+
+  const confirmRestockAlert = () => {
+    const colorName = restockConfirmColor;
+    setRestockConfirmColor(null);
+    if (!colorName) return;
+    if (!restockAlerts.includes(restockKey(product.id, colorName))) {
+      toggleRestockAlert(product.id, colorName);
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    showToast("سنبلغك فور توفر اللون");
+  };
+
+  const onEditorColorPress = (color: ColorOption) => {
+    if (availabilityBusy) return;
+    const isAvailable = color.available !== false;
+    const waiting = restockWaiting[color.name] ?? 0;
+    const message = isAvailable
+      ? "اللون متوفر حالياً.\nعند جعله غير متوفر سيبقى ظاهراً للعملاء مع زر «أبلغني عند التوفر»."
+      : waiting > 0
+      ? `اللون غير متوفر حالياً.\n${waiting} عميل بانتظار توفره، وسيصلهم إشعار فور جعله متوفراً.`
+      : "اللون غير متوفر حالياً.";
+    Alert.alert(color.name, message, [
+      { text: "إلغاء", style: "cancel" },
+      {
+        text: isAvailable ? "جعله غير متوفر" : "جعله متوفراً",
+        style: isAvailable ? "destructive" : "default",
+        onPress: async () => {
+          setAvailabilityBusy(true);
+          try {
+            const notified = await setProductColorAvailability(product.id, color.name, !isAvailable);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            showToast(
+              isAvailable
+                ? `${color.name}: غير متوفر`
+                : notified > 0
+                ? `${color.name}: متوفر — تم إشعار ${notified} عميل`
+                : `${color.name}: متوفر`
+            );
+          } catch {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            Alert.alert("تعذّر الحفظ", "تأكد من اتصال الإنترنت ثم حاول مجدداً");
+          } finally {
+            setAvailabilityBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const renderUnavailableRow = (color: ColorOption, isLast: boolean) => {
+    const subscribed = restockAlerts.includes(restockKey(product.id, color.name));
+    const waiting = restockWaiting[color.name] ?? 0;
+    return (
+      <View
+        key={color.name}
+        style={[
+          styles.colorRow,
+          { borderBottomColor: colors.border, borderBottomWidth: isLast ? 0 : 1 },
+        ]}
+      >
+        <View style={styles.colorRowLeft}>
+          {canEditProducts ? (
+            waiting > 0 ? (
+              <View style={[styles.waitingBadge, { backgroundColor: colors.gold + "18", borderColor: colors.gold + "44" }]}>
+                <Icon name="bell" size={12} color={colors.gold} />
+                <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 11 }}>
+                  {waiting} بانتظاره
+                </Text>
+              </View>
+            ) : null
+          ) : !isStaff ? (
+            <Pressable
+              onPress={() => onNotifyPress(color.name)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={subscribed ? `إلغاء تنبيه اللون ${color.name}` : `أبلغني عند توفر اللون ${color.name}`}
+              style={({ pressed }) => [
+                styles.notifyBtn,
+                subscribed
+                  ? { backgroundColor: colors.success + "18", borderColor: colors.success + "66" }
+                  : { backgroundColor: colors.gold + "14", borderColor: colors.gold + "66" },
+                { opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Icon name={subscribed ? "check" : "bell"} size={13} color={subscribed ? colors.success : colors.gold} />
+              <Text
+                maxFontSizeMultiplier={1.15}
+                style={{ color: subscribed ? colors.success : colors.gold, fontFamily: "Cairo_700Bold", fontSize: 11 }}
+              >
+                {subscribed ? "سنبلغك" : "أبلغني عند التوفر"}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.colorRowRight}>
+          <View style={{ flex: 1, flexShrink: 1 }}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.colorName, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium", flex: 0 }]}>
+              {color.name}
+            </Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: colors.destructive, fontFamily: "Cairo_500Medium", fontSize: 11, textAlign: "right" }}>
+              غير متوفر حالياً
+            </Text>
+          </View>
+          <Pressable
+            onPress={canEditProducts ? () => onEditorColorPress(color) : undefined}
+            disabled={!canEditProducts}
+            style={styles.colorRing}
+          >
+            <View
+              style={[
+                styles.colorSwatch,
+                {
+                  backgroundColor: color.hex,
+                  borderColor: colors.border,
+                  borderWidth: color.hex === "#FFFFFF" || color.hex === "#FEFEFE" ? 1 : 0,
+                  opacity: 0.35,
+                },
+              ]}
+            />
+          </Pressable>
+        </View>
+      </View>
+    );
+  };
+
   const colorsSection = (
     <View style={styles.colorsSection}>
       <View
@@ -757,6 +966,12 @@ export default function ProductDetailScreen() {
         </Text>
       </View>
 
+      {canEditProducts && (
+        <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", fontSize: 11, textAlign: "right" }}>
+          اضغط على دائرة اللون لتغيير حالة توفره
+        </Text>
+      )}
+
       <View
         style={[
           styles.colorsList,
@@ -765,6 +980,10 @@ export default function ProductDetailScreen() {
       >
         {displayColors.map((color, idx) => {
             const isLast = idx === displayColors.length - 1;
+
+            if (color.available === false) {
+              return renderUnavailableRow(color, isLast);
+            }
 
             if (orderType === "weight") {
               const w = colorWeights[color.name] ?? 0;
@@ -838,7 +1057,7 @@ export default function ProductDetailScreen() {
                        </Pressable>
                      )}
                     <Pressable
-                      onPress={() => addColorWeight(color.name)}
+                      onPress={() => (canEditProducts ? onEditorColorPress(color) : addColorWeight(color.name))}
                       style={[styles.colorRing, w > 0 && { borderColor: colors.gold }]}
                     >
                       <View
@@ -915,7 +1134,7 @@ export default function ProductDetailScreen() {
                     </Pressable>
                   )}
                   <Pressable
-                    onPress={() => addColorPiece(color.name)}
+                    onPress={() => (canEditProducts ? onEditorColorPress(color) : addColorPiece(color.name))}
                     style={[styles.colorRing, qty > 0 && { borderColor: colors.gold }]}
                   >
                     <View
@@ -973,6 +1192,17 @@ export default function ProductDetailScreen() {
         onBack={confirmLeave}
         rightElement={
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
+            {canEditProducts ? (
+              <Pressable
+                onPress={() => router.push(`/admin/edit-product/${product.id}` as any)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="تعديل المنتج"
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, padding: 4 })}
+              >
+                <Icon name="edit-2" size={21} color={colors.gold} />
+              </Pressable>
+            ) : null}
             {user ? (
               <Pressable
                 onPress={() => toggleFavorite(product.id)}
@@ -1834,6 +2064,52 @@ export default function ProductDetailScreen() {
           </ScrollView>
         </View>
       </Modal>
+
+      <Modal
+        visible={restockConfirmColor !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRestockConfirmColor(null)}
+      >
+        <Pressable style={styles.restockOverlay} onPress={() => setRestockConfirmColor(null)}>
+          <Pressable
+            onPress={() => {}}
+            style={[styles.restockCard, { backgroundColor: colors.card, borderColor: colors.gold + "44" }]}
+          >
+            <View style={[styles.restockIcon, { backgroundColor: colors.gold + "1F" }]}>
+              <Icon name="bell" size={26} color={colors.gold} />
+            </View>
+            <Text style={{ color: colors.foreground, fontFamily: "Cairo_700Bold", fontSize: 17, textAlign: "center" }}>
+              أبلغني عند التوفر
+            </Text>
+            <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_500Medium", fontSize: 14, textAlign: "center", lineHeight: 22 }}>
+              سنرسل لك إشعاراً فور توفر اللون{" "}
+              <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold" }}>{restockConfirmColor ?? ""}</Text>
+              {" "}من {product.name}
+            </Text>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6, backgroundColor: colors.gold + "12", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 }}>
+              <Icon name="clock" size={13} color={colors.gold} />
+              <Text style={{ color: colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 12 }}>
+                عادة يتم توفيره خلال أسبوع
+              </Text>
+            </View>
+            <View style={styles.restockActions}>
+              <Pressable
+                onPress={confirmRestockAlert}
+                style={({ pressed }) => [styles.restockBtn, { backgroundColor: colors.gold, borderColor: colors.gold, opacity: pressed ? 0.8 : 1 }]}
+              >
+                <Text style={{ color: colors.background, fontFamily: "Cairo_700Bold", fontSize: 14 }}>تأكيد</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setRestockConfirmColor(null)}
+                style={({ pressed }) => [styles.restockBtn, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.8 : 1 }]}
+              >
+                <Text style={{ color: colors.foreground, fontFamily: "Cairo_600SemiBold", fontSize: 14 }}>تراجع</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -2096,6 +2372,52 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   qtyText: { fontSize: 15, minWidth: 22, textAlign: "center" },
+  notifyBtn: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  waitingBadge: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  restockOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 28,
+  },
+  restockCard: {
+    width: "100%",
+    maxWidth: 380,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 18,
+    alignItems: "center",
+    gap: 10,
+  },
+  restockIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  restockActions: { flexDirection: "row-reverse", gap: 10, marginTop: 10, alignSelf: "stretch" },
+  restockBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: "center", borderWidth: 1 },
   weightInput: {
     fontSize: 16,
     width: 82,

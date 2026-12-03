@@ -413,6 +413,20 @@ export default function CartScreen() {
       }
     }
 
+    // New orders only: block colours an admin marked as unavailable after
+    // they were added to the cart. Order edits keep their existing flow.
+    if (!editOrderId) {
+      const unavailableItems = cart.filter((item) => {
+        const prod = products.find((p) => p.id === item.productId);
+        return prod?.colors?.some((c) => c.name === item.colorName && c.available === false) ?? false;
+      });
+      if (unavailableItems.length > 0) {
+        const names = unavailableItems.map((i) => `${i.productName} — ${i.colorName}`).join("\n");
+        Alert.alert("لون غير متوفر حالياً", `يرجى حذف هذه الألوان من السلة لإتمام الطلب:\n\n${names}`);
+        return;
+      }
+    }
+
     const weightItems = cart.filter((i) => i.orderType === "weight");
     for (const item of weightItems) {
       // Items capped by a staff "partial availability" edit may legitimately fall

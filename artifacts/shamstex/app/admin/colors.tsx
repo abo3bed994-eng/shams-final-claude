@@ -1,7 +1,9 @@
 import AppTextInput from "@/components/AppTextInput";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  InteractionManager,
   Platform,
   Pressable,
   StyleSheet,
@@ -37,6 +39,13 @@ export default function AdminColorsScreen() {
   const [newName, setNewName] = useState("");
   const [newHex, setNewHex] = useState("#");
   const [saving, setSaving] = useState(false);
+  // Mount the draggable list after the screen transition finishes so the page
+  // opens immediately.
+  const [listReady, setListReady] = useState(false);
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => setListReady(true));
+    return () => task.cancel();
+  }, []);
 
   const bottomPad = Platform.OS === "web" ? 34 : Math.max(insets.bottom, Platform.OS === "android" ? 56 : 16);
 
@@ -57,7 +66,9 @@ export default function AdminColorsScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  const handleDelete = (id: string, name: string) => {
+  // Handlers below only use functional state updates, so they are stable and
+  // typing in one colour no longer re-renders every row in the list.
+  const handleDelete = useCallback((id: string, name: string) => {
     Alert.alert("حذف اللون", `هل تريد حذف اللون "${name}"؟`, [
       { text: "إلغاء", style: "cancel" },
       {
@@ -69,19 +80,19 @@ export default function AdminColorsScreen() {
         },
       },
     ]);
-  };
+  }, []);
 
-  const handleUpdateHex = (id: string, hex: string) => {
+  const handleUpdateHex = useCallback((id: string, hex: string) => {
     setColorList((prev) =>
       prev.map((c) => (c.id === id ? { ...c, hex } : c))
     );
-  };
+  }, []);
 
-  const handleUpdateName = (id: string, newNameVal: string) => {
+  const handleUpdateName = useCallback((id: string, newNameVal: string) => {
     setColorList((prev) =>
       prev.map((c) => (c.id === id ? { ...c, name: newNameVal } : c))
     );
-  };
+  }, []);
 
   const handleSave = async () => {
     const normalized = colorList.map((color) => ({ ...color, name: color.name.trim() }));
@@ -174,7 +185,7 @@ export default function AdminColorsScreen() {
         </ScaleDecorator>
       );
     },
-    [colors, colorList]
+    [colors, handleDelete, handleUpdateHex, handleUpdateName]
   );
 
   return (
@@ -185,8 +196,17 @@ export default function AdminColorsScreen() {
         onBack={() => router.back()}
       />
 
+      {!listReady ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator color={colors.gold} />
+        </View>
+      ) : (
       <DraggableFlatList
         data={colorList}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        updateCellsBatchingPeriod={40}
         keyExtractor={(item, index) => item.id ?? `color-${index}`}
         renderItem={renderItem}
         onDragEnd={({ data }) => {
@@ -244,6 +264,7 @@ export default function AdminColorsScreen() {
           </View>
         }
       />
+      )}
 
       <View style={[styles.footer, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: bottomPad, position: "absolute", bottom: 0, left: 0, right: 0 }]}>
         <GoldButton label="حفظ الألوان" onPress={handleSave} loading={saving} style={{ flex: 1 }} size="lg" />
