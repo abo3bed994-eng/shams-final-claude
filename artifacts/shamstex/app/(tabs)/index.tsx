@@ -27,11 +27,23 @@ import { useCartPulse } from "@/hooks/useCartPulse";
 import { useTranslation } from "@/lib/i18n";
 import ProductCard from "@/components/ProductCard";
 import { filterNotificationsForUser } from "@/lib/notificationFilter";
+import { buildUnavailableColors } from "@/lib/restockSummary";
 
 export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user, products, notifications, cart, settings, orders, onlineCount, favorites, canViewPriceMenu, editingOrderId } = useApp();
+  const { user, products, notifications, cart, settings, orders, onlineCount, favorites, canViewPriceMenu, editingOrderId, registeredCustomers } = useApp();
+  // Admin + staff holding edit_products see the unavailable-colours shortcut.
+  const canEditProducts =
+    user?.role === "admin" ||
+    ((user?.role === "employee" || user?.role === "supervisor") &&
+      (user?.permissions ?? []).includes("edit_products"));
+  // Number of unavailable colours that at least one customer is waiting for.
+  // Only computed for editors, so customers pay nothing for it.
+  const reservedUnavailableCount = useMemo(() => {
+    if (!canEditProducts) return 0;
+    return buildUnavailableColors(products, registeredCustomers).filter((e) => e.waiting > 0).length;
+  }, [canEditProducts, products, registeredCustomers]);
   const { t, isRTL } = useTranslation();
 
   const videos = settings.bannerVideoUris ?? [];
@@ -314,6 +326,23 @@ export default function HomeScreen() {
               style={({ pressed }) => [styles.iconBtn, { opacity: pressed ? 0.6 : 1 }]}
             >
               <Icon name="file-text" size={21} color={colors.gold} />
+            </Pressable>
+          )}
+          {canEditProducts && (
+            <Pressable
+              onPress={() => safePush("/admin/unavailable-colors")}
+              testID="home-unavailable-colors"
+              accessibilityLabel="الألوان غير المتوفرة"
+              style={({ pressed }) => [styles.iconBtn, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Icon name="droplet" size={21} color={colors.gold} />
+              {reservedUnavailableCount > 0 && (
+                <View style={[styles.badge, { backgroundColor: "#E74C3C" }]}>
+                  <Text style={[styles.badgeText, { color: "#fff", fontFamily: "Cairo_700Bold" }]}>
+                    {reservedUnavailableCount > 9 ? "9+" : reservedUnavailableCount}
+                  </Text>
+                </View>
+              )}
             </Pressable>
           )}
         </View>

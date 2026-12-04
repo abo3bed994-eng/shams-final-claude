@@ -11,6 +11,7 @@ import {
   Modal,
   PanResponder,
   Platform,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -343,21 +344,34 @@ export default function ProductDetailScreen() {
     ((user?.role === "employee" || user?.role === "supervisor") &&
       (user?.permissions ?? []).includes("edit_products"));
 
-  // How many customers wait for each unavailable colour (staff view only).
-  const restockWaiting = React.useMemo(() => {
-    const counts: Record<string, number> = {};
-    if (!canEditProducts || !product) return counts;
+  // Customers waiting for each unavailable colour (staff view only). Same
+  // filter as the restock notification: skips banned accounts and duplicates.
+  const restockWaitingList = React.useMemo(() => {
+    const lists: Record<string, typeof registeredCustomers> = {};
+    if (!canEditProducts || !product) return lists;
     const prefix = `${product.id}::`;
+    const seen = new Set<string>();
     for (const c of registeredCustomers) {
+      if (!c?.phone || c.banned) continue;
       for (const key of c.restockAlerts ?? []) {
-        if (key.startsWith(prefix)) {
-          const name = key.slice(prefix.length);
-          counts[name] = (counts[name] ?? 0) + 1;
-        }
+        if (!key.startsWith(prefix)) continue;
+        const name = key.slice(prefix.length);
+        const dedupe = `${name}|${c.phone}`;
+        if (seen.has(dedupe)) continue;
+        seen.add(dedupe);
+        (lists[name] ??= []).push(c);
       }
     }
-    return counts;
+    return lists;
   }, [canEditProducts, product?.id, registeredCustomers]);
+
+  const restockWaiting = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const name of Object.keys(restockWaitingList)) counts[name] = restockWaitingList[name].length;
+    return counts;
+  }, [restockWaitingList]);
+
+  const [waitingListColor, setWaitingListColor] = useState<string | null>(null);
 
   // If a colour turns unavailable while this page is open, drop it from the
   // current selection so it can never reach the cart.
@@ -877,15 +891,32 @@ export default function ProductDetailScreen() {
           { borderBottomColor: colors.border, borderBottomWidth: isLast ? 0 : 1 },
         ]}
       >
-        <View style={styles.colorRowLeft}>
+        <View style={styles.colorRowRight}>
+          <View style={{ flexShrink: 1 }}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.colorName, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium", flex: 0 }]}>
+              {color.name}
+            </Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: colors.destructive, fontFamily: "Cairo_500Medium", fontSize: 11, textAlign: "right" }}>
+              غير متوفر حالياً
+            </Text>
+          </View>
           {canEditProducts ? (
             waiting > 0 ? (
-              <View style={[styles.waitingBadge, { backgroundColor: colors.gold + "18", borderColor: colors.gold + "44" }]}>
+              <Pressable
+                onPress={() => setWaitingListColor(color.name)}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`عرض المنتظرين للون ${color.name}`}
+                style={({ pressed }) => [
+                  styles.waitingBadge,
+                  { backgroundColor: colors.gold + "18", borderColor: colors.gold + "44", opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
                 <Icon name="bell" size={12} color={colors.gold} />
                 <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 11 }}>
                   {waiting} بانتظاره
                 </Text>
-              </View>
+              </Pressable>
             ) : null
           ) : !isStaff ? (
             <Pressable
@@ -910,16 +941,7 @@ export default function ProductDetailScreen() {
               </Text>
             </Pressable>
           ) : null}
-        </View>
-        <View style={styles.colorRowRight}>
-          <View style={{ flex: 1, flexShrink: 1 }}>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.colorName, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium", flex: 0 }]}>
-              {color.name}
-            </Text>
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: colors.destructive, fontFamily: "Cairo_500Medium", fontSize: 11, textAlign: "right" }}>
-              غير متوفر حالياً
-            </Text>
-          </View>
+          <View style={{ flex: 1 }} />
           <Pressable
             onPress={canEditProducts ? () => onEditorColorPress(color) : undefined}
             disabled={!canEditProducts}
@@ -2110,6 +2132,75 @@ export default function ProductDetailScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <Modal
+        visible={waitingListColor !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWaitingListColor(null)}
+      >
+        <Pressable style={styles.restockOverlay} onPress={() => setWaitingListColor(null)}>
+          <Pressable
+            onPress={() => {}}
+            style={[styles.restockCard, styles.waitingCard, { backgroundColor: colors.card, borderColor: colors.gold + "44" }]}
+          >
+            <View style={styles.waitingHeader}>
+              <View style={{ flexShrink: 1 }}>
+                <Text style={{ color: colors.foreground, fontFamily: "Cairo_700Bold", fontSize: 16, textAlign: "right" }}>
+                  بانتظار اللون {waitingListColor ?? ""}
+                </Text>
+                <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_500Medium", fontSize: 12, textAlign: "right" }}>
+                  {product.name} · {(waitingListColor ? restockWaitingList[waitingListColor]?.length : 0) ?? 0} عميل
+                </Text>
+              </View>
+              <Pressable onPress={() => setWaitingListColor(null)} hitSlop={10}>
+                <Icon name="x" size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ alignSelf: "stretch", maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+              {(waitingListColor ? restockWaitingList[waitingListColor] ?? [] : []).length === 0 ? (
+                <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_500Medium", fontSize: 13, textAlign: "center", paddingVertical: 16 }}>
+                  لا يوجد عملاء بانتظار هذا اللون حالياً
+                </Text>
+              ) : (
+                (restockWaitingList[waitingListColor ?? ""] ?? []).map((c, idx, arr) => (
+                  <View
+                    key={c.phone}
+                    style={[
+                      styles.waitingRow,
+                      { borderBottomColor: colors.border, borderBottomWidth: idx === arr.length - 1 ? 0 : 1 },
+                    ]}
+                  >
+                    <View style={{ flex: 1, flexShrink: 1 }}>
+                      <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: "Cairo_600SemiBold", fontSize: 14, textAlign: "right" }}>
+                        {c.name?.trim() || "عميل"}
+                      </Text>
+                      <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontFamily: "Cairo_500Medium", fontSize: 12, textAlign: "right" }}>
+                        {c.phone}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        Linking.openURL(`tel:${c.phone}`).catch(() => {
+                          Alert.alert("تعذّر الاتصال", "لا يمكن فتح تطبيق الاتصال على هذا الجهاز");
+                        });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`اتصال بـ ${c.name || c.phone}`}
+                      style={({ pressed }) => [
+                        styles.callBtn,
+                        { backgroundColor: colors.success + "1F", borderColor: colors.success + "66", opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <Icon name="phone" size={16} color={colors.success} />
+                    </Pressable>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -2418,6 +2509,10 @@ const styles = StyleSheet.create({
   },
   restockActions: { flexDirection: "row-reverse", gap: 10, marginTop: 10, alignSelf: "stretch" },
   restockBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: "center", borderWidth: 1 },
+  waitingCard: { alignItems: "stretch", gap: 6, paddingTop: 18 },
+  waitingHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 },
+  waitingRow: { flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 10 },
+  callBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 1 },
   weightInput: {
     fontSize: 16,
     width: 82,

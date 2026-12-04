@@ -183,6 +183,7 @@ function RootLayoutNav() {
         <Stack.Screen name="legal/privacy" options={{ headerShown: false }} />
         <Stack.Screen name="legal/terms" options={{ headerShown: false }} />
         <Stack.Screen name="admin/products" options={{ headerShown: false }} />
+        <Stack.Screen name="admin/unavailable-colors" options={{ headerShown: false }} />
         <Stack.Screen name="admin/add-product" options={{ headerShown: false }} />
         <Stack.Screen name="admin/prices" options={{ headerShown: false }} />
         <Stack.Screen name="admin/users" options={{ headerShown: false }} />

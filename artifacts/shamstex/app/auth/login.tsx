@@ -326,24 +326,18 @@ export default function LoginScreen() {
       if (__DEV__) console.log("[PhoneAuth ERROR]", { code, rawMsg, nativeMsg, e });
 
       let friendly = "تعذّر إرسال الكود حالياً، حاول مرة أخرى";
-      if (rawMsg.includes("quota")) friendly = "وصلت الحصة اليومية للرسائل، حاول غداً";
+      if (rawMsg.includes("quota")) friendly = "تعذّر إرسال الكود حالياً، حاول لاحقاً";
       else if (code.includes("invalid-phone") || rawMsg.includes("invalid-phone")) friendly = "رقم الهاتف غير صحيح";
       else if (code.includes("too-many-requests") || rawMsg.includes("too-many-requests")) friendly = "محاولات كثيرة، انتظر قليلاً";
       else if (rawMsg.includes("network") || rawMsg.includes("Network")) friendly = "تعذّر الاتصال بالإنترنت";
 
-      // Extract underlying error detail to reveal exact cause
-      const strippedMsg = rawMsg.replace(/^\[auth\/[^\]]+\]\s*/i, "").trim();
-      const detailParts: string[] = [];
-      if (nativeMsg) detailParts.push(nativeMsg);
-      if (strippedMsg && !detailParts.includes(strippedMsg)) detailParts.push(strippedMsg);
-      if (e?.userInfo && typeof e.userInfo === "object") {
-        const uDesc = e.userInfo.NSLocalizedDescription || e.userInfo.message;
-        if (uDesc && !detailParts.includes(String(uDesc))) detailParts.push(String(uDesc));
+      // Customers only see the short message; technical details stay in
+      // development logs so the reason for the failure is never exposed.
+      if (__DEV__) {
+        const strippedMsg = rawMsg.replace(/^\[auth\/[^\]]+\]\s*/i, "").trim();
+        console.log("[PhoneAuth detail]", { code, nativeMsg, strippedMsg, userInfo: e?.userInfo });
       }
-      const fullDetail = detailParts.join(" - ") || rawMsg || code || "unknown";
-      const diag = (code && code !== "auth/unknown") ? `${code}: ${fullDetail}` : fullDetail;
-
-      setError(diag ? `${friendly} (${diag})` : friendly);
+      setError(friendly);
     } finally {
       setLoading(false);
     }
