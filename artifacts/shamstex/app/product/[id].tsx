@@ -2,6 +2,7 @@ import { Image as ExpoImage } from "expo-image";
 import AppTextInput from "@/components/AppTextInput";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   BackHandler,
@@ -312,6 +313,7 @@ export default function ProductDetailScreen() {
   const {
     products, user, cart, addToCart, showToast, effectivePriceMode, favorites, toggleFavorite, settings,
     restockAlerts, toggleRestockAlert, setProductColorAvailability, registeredCustomers,
+    updateProductOne,
   } = useApp();
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartPulse = useCartPulse(cartCount);
@@ -337,6 +339,9 @@ export default function ProductDetailScreen() {
   // Colour the customer is about to subscribe to ("notify me when available").
   const [restockConfirmColor, setRestockConfirmColor] = useState<string | null>(null);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
+  // Staff quick-actions sheet opened from the pencil icon in the header.
+  const [editMenuVisible, setEditMenuVisible] = useState(false);
+  const [stockBusy, setStockBusy] = useState(false);
 
   // Admin, or staff holding edit_products (same rule as Firestore + edit screen).
   const canEditProducts =
@@ -843,6 +848,31 @@ export default function ProductDetailScreen() {
     showToast("سنبلغك فور توفر اللون");
   };
 
+  // Flip the whole product between in stock / out of stock (same write as the
+  // toggle in the admin products list).
+  const toggleProductStock = async () => {
+    if (stockBusy || !product) return;
+    const nextInStock = !product.inStock;
+    setStockBusy(true);
+    try {
+      await updateProductOne({ ...product, inStock: nextInStock });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setEditMenuVisible(false);
+      showToast(nextInStock ? "المنتج متوفر الآن" : "تم تعيين المنتج: نفد المخزون");
+    } catch {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert("تعذّر الحفظ", "تأكد من اتصال الإنترنت ثم حاول مجدداً");
+    } finally {
+      setStockBusy(false);
+    }
+  };
+
+  const openAdvancedEdit = () => {
+    if (!product) return;
+    setEditMenuVisible(false);
+    router.push(`/admin/edit-product/${product.id}` as any);
+  };
+
   const onEditorColorPress = (color: ColorOption) => {
     if (availabilityBusy) return;
     const isAvailable = color.available !== false;
@@ -1216,7 +1246,7 @@ export default function ProductDetailScreen() {
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
             {canEditProducts ? (
               <Pressable
-                onPress={() => router.push(`/admin/edit-product/${product.id}` as any)}
+                onPress={() => setEditMenuVisible(true)}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="تعديل المنتج"
@@ -2088,6 +2118,75 @@ export default function ProductDetailScreen() {
       </Modal>
 
       <Modal
+        visible={editMenuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { if (!stockBusy) setEditMenuVisible(false); }}
+      >
+        <Pressable style={styles.restockOverlay} onPress={() => { if (!stockBusy) setEditMenuVisible(false); }}>
+          <Pressable
+            onPress={() => {}}
+            style={[styles.restockCard, { backgroundColor: colors.card, borderColor: colors.gold + "44" }]}
+          >
+            <View style={[styles.restockIcon, { backgroundColor: colors.gold + "1F" }]}>
+              <Icon name="edit-2" size={24} color={colors.gold} />
+            </View>
+            <Text style={{ color: colors.foreground, fontFamily: "Cairo_700Bold", fontSize: 17, textAlign: "center" }}>
+              {product.name}
+            </Text>
+            <Text style={{ color: product.inStock ? "#27AE60" : "#C0392B", fontFamily: "Cairo_600SemiBold", fontSize: 13, textAlign: "center" }}>
+              {product.inStock ? "الحالة: متوفر" : "الحالة: نفد المخزون"}
+            </Text>
+            <View style={styles.editMenuActions}>
+              <Pressable
+                onPress={toggleProductStock}
+                disabled={stockBusy}
+                style={({ pressed }) => [
+                  styles.editMenuBtn,
+                  product.inStock
+                    ? { backgroundColor: "#C0392B18", borderColor: "#C0392B66" }
+                    : { backgroundColor: "#27AE6018", borderColor: "#27AE6066" },
+                  { opacity: stockBusy ? 0.6 : pressed ? 0.8 : 1 },
+                ]}
+              >
+                {stockBusy ? (
+                  <ActivityIndicator size="small" color={product.inStock ? "#C0392B" : "#27AE60"} />
+                ) : (
+                  <>
+                    <Icon name={product.inStock ? "x-circle" : "check-circle"} size={18} color={product.inStock ? "#C0392B" : "#27AE60"} />
+                    <Text style={{ color: product.inStock ? "#C0392B" : "#27AE60", fontFamily: "Cairo_700Bold", fontSize: 14 }}>
+                      {product.inStock ? "نفد المخزون" : "متوفر الآن"}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+              <Pressable
+                onPress={openAdvancedEdit}
+                disabled={stockBusy}
+                style={({ pressed }) => [
+                  styles.editMenuBtn,
+                  { backgroundColor: colors.gold, borderColor: colors.gold, opacity: pressed ? 0.8 : 1 },
+                ]}
+              >
+                <Icon name="settings" size={18} color={colors.background} />
+                <Text style={{ color: colors.background, fontFamily: "Cairo_700Bold", fontSize: 14 }}>إعدادات متقدمة</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setEditMenuVisible(false)}
+                disabled={stockBusy}
+                style={({ pressed }) => [
+                  styles.editMenuBtn,
+                  { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
+                ]}
+              >
+                <Text style={{ color: colors.foreground, fontFamily: "Cairo_600SemiBold", fontSize: 14 }}>إلغاء</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
         visible={restockConfirmColor !== null}
         transparent
         animationType="fade"
@@ -2509,6 +2608,8 @@ const styles = StyleSheet.create({
   },
   restockActions: { flexDirection: "row-reverse", gap: 10, marginTop: 10, alignSelf: "stretch" },
   restockBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: "center", borderWidth: 1 },
+  editMenuActions: { gap: 10, marginTop: 12, alignSelf: "stretch" },
+  editMenuBtn: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 13, borderRadius: 12, borderWidth: 1, minHeight: 48 },
   waitingCard: { alignItems: "stretch", gap: 6, paddingTop: 18 },
   waitingHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 },
   waitingRow: { flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 10 },
