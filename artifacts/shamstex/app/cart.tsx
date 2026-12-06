@@ -924,7 +924,6 @@ export default function CartScreen() {
                             }}
                             onBlur={() => setWeightTexts(p => { const n = { ...p }; delete n[bKey]; return n; })}
                           />
-                          <Text style={[styles.stepperUnit, { color: colors.mutedForeground }]}>ثوب</Text>
                           <Pressable
                             onPress={() => updateCartWeight(item.productId, item.colorName, clampCap((item.weight ?? 0) + perBolt))}
                             style={[styles.qtyBtn, { backgroundColor: colors.gold }]}
@@ -958,7 +957,6 @@ export default function CartScreen() {
                             }}
                             onBlur={() => { setWeightTexts(p => { const n = {...p}; delete n[wKey]; return n; }); }}
                           />
-                          <Text style={[styles.stepperUnit, { color: colors.mutedForeground }]}>{unitName}</Text>
                           <Pressable
                             onPress={() => updateCartWeight(item.productId, item.colorName, clampCap((item.weight ?? 1) + 1))}
                             style={[styles.qtyBtn, { backgroundColor: colors.gold }]}
@@ -1050,7 +1048,6 @@ export default function CartScreen() {
                         }}
                         onBlur={() => setWeightTexts(p => { const n = { ...p }; delete n[qKey]; return n; })}
                       />
-                      <Text style={[styles.stepperUnit, { color: colors.mutedForeground }]}>ثوب</Text>
                       <Pressable
                         onPress={() => {
                           const newQ = clampBolts(item.quantity + 1);
@@ -1068,8 +1065,8 @@ export default function CartScreen() {
                     <View style={styles.editRow}>
                       <Text style={[styles.editRowLabel, { color: colors.mutedForeground }]}>
                         {cap != null
-                          ? (item.unit === "meter" ? "الأمتار المتوفرة" : "الوزن المتوفر")
-                          : (item.unit === "meter" ? "الأمتار التقديرية" : "الوزن التقديري")}
+                          ? (item.unit === "meter" ? "الأمتار المتوفرة (متر)" : "الوزن المتوفر (كغ)")
+                          : (item.unit === "meter" ? "الأمتار التقديرية (متر)" : "الوزن التقديري (كغ)")}
                       </Text>
                       <View style={styles.stepperGroup}>
                         <Pressable
@@ -1091,7 +1088,6 @@ export default function CartScreen() {
                           }}
                           onBlur={() => setWeightTexts(p => { const n = { ...p }; delete n[awKey]; return n; })}
                         />
-                        <Text style={[styles.stepperUnit, { color: colors.mutedForeground }]}>{unitName}</Text>
                         <Pressable
                           onPress={() => updateCartActualWeight(item.productId, item.colorName, fmt(aw + 1))}
                           style={[styles.qtyBtn, { backgroundColor: colors.gold }]}
@@ -1111,7 +1107,7 @@ export default function CartScreen() {
                   if (!comps.length) return null;
 
                   return (
-                    <View style={[styles.companionList, { backgroundColor: colors.gold + "0D", borderColor: colors.gold + "33" }]}>
+                    <View style={{ gap: 8, marginTop: 4 }}>
                       <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
                         <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 12, textAlign: "right" }}>الخامات المرافقة</Text>
 
@@ -1204,7 +1200,7 @@ export default function CartScreen() {
                         const cTotal = companionTotal(item);
                         if (cTotal <= 0) return null;
                         return (
-                          <View style={{ marginTop: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 4 }}>
+                          <View style={{ marginTop: 6, padding: 10, borderRadius: 10, borderWidth: 1, backgroundColor: colors.gold + "0D", borderColor: colors.gold + "33", gap: 4 }}>
                             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                               <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", fontSize: 11 }}>الخامة الأساسية:</Text>
                               <Text style={{ color: colors.foreground, fontFamily: "Cairo_600SemiBold", fontSize: 12 }}>{formatQuantity(basePrice)} ج.م</Text>

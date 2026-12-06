@@ -155,18 +155,19 @@ export default function OrderCard({ order, onPress, isAdmin, onStatusChange, onP
             {date}
           </Text>
         </View>
-        {branchLabel ? (
-          <View style={[styles.detailItem, { flexShrink: 1 }]}>
-            <Icon name={order.fulfillmentType === "shipping" ? "truck" : "map-pin"} size={14} color={colors.gold} />
-            <Text
-              numberOfLines={1}
-              style={[styles.detailText, { color: colors.gold, fontFamily: "Cairo_600SemiBold", flexShrink: 1 }]}
-            >
-              {branchLabel}
-            </Text>
-          </View>
-        ) : null}
       </View>
+
+      {branchLabel ? (
+        <View style={styles.detailItem}>
+          <Icon name={order.fulfillmentType === "shipping" ? "truck" : "map-pin"} size={14} color={colors.gold} />
+          <Text
+            numberOfLines={1}
+            style={[styles.detailText, { color: colors.gold, fontFamily: "Cairo_600SemiBold", flexShrink: 1 }]}
+          >
+            {branchLabel}
+          </Text>
+        </View>
+      ) : null}
 
       <View style={styles.footer}>
         <View style={styles.totalWrap}>

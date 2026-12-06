@@ -1249,8 +1249,9 @@ export default function OrderDetailScreen() {
                     {/* التفاصيل الإضافية التي تظهر فقط عند الضغط على زر عرض التفاصيل */}
                     {isExpanded && (
                       <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 8 }}>
+                        <View style={{ backgroundColor: colors.gold + "0D", borderColor: colors.gold + "33", borderWidth: 1, borderRadius: 10, padding: 10, gap: 10 }}>
                         {/* 1. تفاصيل الخامة الأساسية */}
-                        <View style={{ backgroundColor: colors.surface, padding: 10, borderRadius: 8, gap: 6 }}>
+                        <View style={{ gap: 6 }}>
                           <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                             <Text style={{ color: colors.foreground, fontFamily: "Cairo_700Bold", fontSize: 12 }}>
                               الخامة الأساسية:
@@ -1264,7 +1265,7 @@ export default function OrderDetailScreen() {
                             </Text>
                           </View>
 
-                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                          <View style={{ gap: 2, alignItems: "flex-end" }}>
                             <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_500Medium", fontSize: 11 }}>
                               سعر الوحدة: {item.unitPrice} ج.م / {ulbl(unitOf(item))}
                             </Text>
@@ -1289,12 +1290,9 @@ export default function OrderDetailScreen() {
 
                         {/* 2. تفاصيل الخامات المرافقة (إن وُجدت) */}
                         {item.companions?.length ? (
-                          <View style={[styles.companionList, { backgroundColor: colors.gold + "0D", borderColor: colors.gold + "33", marginTop: 0, padding: 8, gap: 6 }]}>
+                          <View style={{ gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.gold + "33" }}>
                             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                               <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 11 }}>تفاصيل الخامات المرافقة</Text>
-                              <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 11 }}>
-                                +{fmt(companionTotal(item))} ج.م
-                              </Text>
                             </View>
 
                             {item.companions.map((companion, companionIndex) => {
@@ -1315,7 +1313,7 @@ export default function OrderDetailScreen() {
                                     <Text style={{ color: colors.foreground, fontFamily: "Cairo_600SemiBold", fontSize: 11, textAlign: "right" }}>
                                       {companion.materialName} — {companion.colorName} ({companion.percentage}%)
                                     </Text>
-                                    <View style={{ flexDirection: "row-reverse", gap: 8, alignItems: "center" }}>
+                                    <View style={{ gap: 2, alignItems: "flex-end" }}>
                                       <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", fontSize: 10 }}>
                                         الكمية: {compAmt} {compUnit}
                                       </Text>
@@ -1339,6 +1337,7 @@ export default function OrderDetailScreen() {
                             })}
                           </View>
                         ) : null}
+                        </View>
 
                         {/* 3. إجمالي الصنف الكلي مع الخامات المرافقة */}
                         {companionTotal(item) > 0 && (
