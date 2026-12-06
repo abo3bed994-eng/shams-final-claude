@@ -1,11 +1,12 @@
 import AppTextInput from "@/components/AppTextInput";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
   FlatList,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -26,11 +27,16 @@ type FilterType = "all" | "scheduled" | "pending" | "received" | "preparing" | "
 export default function OrdersScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user, orders, updateOrderStatus, deleteOrder, cancelOrder, cart, returnRequests, updateReturnStatus, deleteReturnRequest, editingOrderId } = useApp();
+  const { user, orders, updateOrderStatus, deleteOrder, cancelOrder, cart, returnRequests, updateReturnStatus, deleteReturnRequest, editingOrderId, settings } = useApp();
   const cartCount = cart.length;
   const cartPulse = useCartPulse(cartCount);
   const { t, isRTL } = useTranslation();
   const [filter, setFilter] = useState<FilterType>("all");
+  // Admin branch filter: "all", a branch id, or "shipping".
+  const [branchFilter, setBranchFilter] = useState<string>("all");
+  // Boxes read right-to-left: when they overflow, start the strip at its right end.
+  const branchScrollRef = useRef<ScrollView>(null);
+  const branchScrollAligned = useRef(false);
   const [search, setSearch] = useState("");
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -85,23 +91,56 @@ export default function OrdersScreen() {
     return returnRequests;
   }, [isStaff, returnRequests, user, orders]);
 
-  const stats = useMemo(() => {
-    const pending = myOrders.filter((o) => o.status === "pending").length;
-    const preparing = myOrders.filter((o) => o.status === "preparing" || o.status === "received").length;
-    const delivered = myOrders.filter((o) => o.status === "delivered").length;
-    const totalRevenue = myOrders.filter((o) => o.status !== "cancelled").reduce((s, o) => s + (o.total || 0), 0);
-    return { pending, preparing, delivered, totalRevenue };
-  }, [myOrders]);
+  const branchesList = settings?.branches ?? [];
+
+  // Current branch name by id (falls back to the name saved on the order).
+  const branchNameById = useMemo(() => {
+    const map: Record<string, string> = {};
+    branchesList.forEach((b) => { if (b?.id) map[b.id] = b.name; });
+    return map;
+  }, [branchesList]);
+
+  const branchLabelFor = (order: Order): string | undefined => {
+    if (order.fulfillmentType === "shipping") return "شحن";
+    if (order.fulfillmentType === "branch") {
+      return (order.branchId && branchNameById[order.branchId]) || order.branchName || undefined;
+    }
+    return undefined;
+  };
+
+  // Admin boxes: All, then each branch, then shipping — counts include every status.
+  const branchBoxes = useMemo(() => {
+    const counts: Record<string, number> = {};
+    let shipping = 0;
+    myOrders.forEach((o) => {
+      if (o.fulfillmentType === "shipping") shipping += 1;
+      else if (o.fulfillmentType === "branch" && o.branchId) counts[o.branchId] = (counts[o.branchId] ?? 0) + 1;
+    });
+    return [
+      { key: "all", label: "الكل", count: myOrders.length, icon: "layers" },
+      ...branchesList.map((b) => ({ key: b.id, label: b.name, count: counts[b.id] ?? 0, icon: "map-pin" })),
+      { key: "shipping", label: "الشحن", count: shipping, icon: "truck" },
+    ];
+  }, [myOrders, branchesList]);
+
+  // If the selected branch was removed from settings, fall back to "all".
+  const activeBranchFilter = branchBoxes.some((b) => b.key === branchFilter) ? branchFilter : "all";
+
+  const branchOrders = useMemo(() => {
+    if (activeBranchFilter === "all") return myOrders;
+    if (activeBranchFilter === "shipping") return myOrders.filter((o) => o.fulfillmentType === "shipping");
+    return myOrders.filter((o) => o.fulfillmentType === "branch" && o.branchId === activeBranchFilter);
+  }, [activeBranchFilter, myOrders]);
 
   const statusFiltered = useMemo(() =>
     filter === "all"
-      ? myOrders
+      ? branchOrders
       : filter === "returns"
       ? []
       : filter === "ready_combined"
-      ? myOrders.filter((o) => o.status === "ready" || o.status === "ready_to_ship")
-      : myOrders.filter((o) => o.status === filter),
-    [filter, myOrders]
+      ? branchOrders.filter((o) => o.status === "ready" || o.status === "ready_to_ship")
+      : branchOrders.filter((o) => o.status === filter),
+    [filter, branchOrders]
   );
 
   const filteredUnsorted = useMemo(() => isStaff && search.trim()
@@ -137,17 +176,17 @@ export default function OrdersScreen() {
   const pendingReturnsCount = useMemo(() => myReturns.filter((r) => r.status === "pending").length, [myReturns]);
 
   const FILTERS: { key: FilterType; label: string; count?: number }[] = useMemo(() => [
-    { key: "all", label: t("all"), count: myOrders.length },
-    { key: "scheduled", label: "معلّق", count: myOrders.filter((o) => o.status === "scheduled").length },
-    { key: "pending", label: t("newOrder"), count: myOrders.filter((o) => o.status === "pending").length },
-    { key: "received", label: t("received"), count: myOrders.filter((o) => o.status === "received").length },
-    { key: "preparing", label: t("preparing"), count: myOrders.filter((o) => o.status === "preparing").length },
-    { key: "ready_combined", label: "جاهز للاستلام/الشحن", count: myOrders.filter((o) => o.status === "ready" || o.status === "ready_to_ship").length },
-    { key: "shipped", label: t("shipped"), count: myOrders.filter((o) => o.status === "shipped").length },
-    { key: "delivered", label: t("delivered"), count: myOrders.filter((o) => o.status === "delivered").length },
-    { key: "cancelled", label: t("cancelled"), count: myOrders.filter((o) => o.status === "cancelled").length },
+    { key: "all", label: t("all"), count: branchOrders.length },
+    { key: "scheduled", label: "معلّق", count: branchOrders.filter((o) => o.status === "scheduled").length },
+    { key: "pending", label: t("newOrder"), count: branchOrders.filter((o) => o.status === "pending").length },
+    { key: "received", label: t("received"), count: branchOrders.filter((o) => o.status === "received").length },
+    { key: "preparing", label: t("preparing"), count: branchOrders.filter((o) => o.status === "preparing").length },
+    { key: "ready_combined", label: "جاهز للاستلام/الشحن", count: branchOrders.filter((o) => o.status === "ready" || o.status === "ready_to_ship").length },
+    { key: "shipped", label: t("shipped"), count: branchOrders.filter((o) => o.status === "shipped").length },
+    { key: "delivered", label: t("delivered"), count: branchOrders.filter((o) => o.status === "delivered").length },
+    { key: "cancelled", label: t("cancelled"), count: branchOrders.filter((o) => o.status === "cancelled").length },
     { key: "returns", label: t("returns"), count: pendingReturnsCount },
-  ], [t, myOrders, pendingReturnsCount]);
+  ], [t, branchOrders, pendingReturnsCount]);
 
   const handleCancelOrder = (order: Order) => {
     Alert.alert(
@@ -343,6 +382,7 @@ export default function OrdersScreen() {
           isAdmin={canEditStatus}
           canControl={userCanControlThisOrder}
           hasReturn={activeReturnOrderIds.has(order.id)}
+          branchLabel={branchLabelFor(order)}
           onPress={() => {
             if (editingOrderId && (user?.role === "customer" || user?.role === "merchant")) {
               Alert.alert(
@@ -429,23 +469,53 @@ export default function OrdersScreen() {
 
       <View style={{ flex: 1 }}>
       {user?.role === "admin" && myOrders.length > 0 && (
-        <View style={[styles.statsRow, { borderBottomColor: colors.border }]}>
-          <View style={[styles.statBox, { backgroundColor: "#9B59B611", borderColor: "#9B59B633" }]}>
-            <Text style={{ color: "#9B59B6", fontFamily: "Cairo_700Bold", fontSize: 18 }}>{stats.pending}</Text>
-            <Text style={{ color: "#9B59B6", fontFamily: "Cairo_500Medium", fontSize: 10 }}>{t("newOrder")}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: "#F39C1211", borderColor: "#F39C1233" }]}>
-            <Text style={{ color: "#F39C12", fontFamily: "Cairo_700Bold", fontSize: 18 }}>{stats.preparing}</Text>
-            <Text style={{ color: "#F39C12", fontFamily: "Cairo_500Medium", fontSize: 10 }}>{t("inPreparation")}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: "#27AE6011", borderColor: "#27AE6033" }]}>
-            <Text style={{ color: "#27AE60", fontFamily: "Cairo_700Bold", fontSize: 18 }}>{stats.delivered}</Text>
-            <Text style={{ color: "#27AE60", fontFamily: "Cairo_500Medium", fontSize: 10 }}>{t("delivered")}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: colors.gold + "11", borderColor: colors.gold + "33" }]}>
-            <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 14 }}>{stats.totalRevenue > 0 ? `${(stats.totalRevenue / 1000).toFixed(1)}k` : "0"}</Text>
-            <Text style={{ color: colors.gold, fontFamily: "Cairo_500Medium", fontSize: 10 }}>{t("revenue")}</Text>
-          </View>
+        <View style={[styles.branchBar, { borderBottomColor: colors.border }]}>
+          <ScrollView
+            ref={branchScrollRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            directionalLockEnabled={true}
+            nestedScrollEnabled={true}
+            contentContainerStyle={styles.branchScroll}
+            onContentSizeChange={() => {
+              if (branchScrollAligned.current) return;
+              branchScrollAligned.current = true;
+              branchScrollRef.current?.scrollToEnd({ animated: false });
+            }}
+          >
+            {branchBoxes.map((box) => {
+              const isActive = activeBranchFilter === box.key;
+              return (
+                <Pressable
+                  key={box.key}
+                  onPress={() => setBranchFilter(box.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
+                  style={({ pressed }) => [
+                    styles.branchBox,
+                    {
+                      backgroundColor: isActive ? colors.gold : colors.gold + "11",
+                      borderColor: isActive ? colors.gold : colors.gold + "33",
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: isActive ? colors.background : colors.gold, fontFamily: "Cairo_700Bold", fontSize: 18 }}>
+                    {box.count}
+                  </Text>
+                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4 }}>
+                    <Icon name={box.icon as any} size={11} color={isActive ? colors.background : colors.gold} />
+                    <Text
+                      numberOfLines={1}
+                      style={{ color: isActive ? colors.background : colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 11, maxWidth: 140 }}
+                    >
+                      {box.label}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
       )}
 
@@ -582,6 +652,25 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 8,
     borderBottomWidth: 1,
+  },
+  branchBar: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  branchScroll: {
+    flexDirection: "row-reverse" as const,
+    flexGrow: 1,
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  branchBox: {
+    minWidth: 76,
+    alignItems: "center" as const,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 2,
   },
   statBox: {
     flex: 1,

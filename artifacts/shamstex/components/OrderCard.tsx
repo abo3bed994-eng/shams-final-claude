@@ -13,6 +13,7 @@ interface OrderCardProps {
   onPrevStatus?: (status: OrderStatus) => void;
   canControl?: boolean; // whether this user can change this specific order
   hasReturn?: boolean; // order has an active (non-cancelled) return request
+  branchLabel?: string; // branch name, or "شحن" for shipping orders
 }
 
 const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; icon: string }> = {
@@ -63,7 +64,7 @@ function prevStatusFor(order: Order): { prev: OrderStatus; label: string } | und
   return map[order.status];
 }
 
-export default function OrderCard({ order, onPress, isAdmin, onStatusChange, onPrevStatus, canControl, hasReturn }: OrderCardProps) {
+export default function OrderCard({ order, onPress, isAdmin, onStatusChange, onPrevStatus, canControl, hasReturn, branchLabel }: OrderCardProps) {
   const colors = useColors();
   const statusInfo = STATUS_CONFIG[order.status];
   const nextAction = nextStatusFor(order);
@@ -154,6 +155,17 @@ export default function OrderCard({ order, onPress, isAdmin, onStatusChange, onP
             {date}
           </Text>
         </View>
+        {branchLabel ? (
+          <View style={[styles.detailItem, { flexShrink: 1 }]}>
+            <Icon name={order.fulfillmentType === "shipping" ? "truck" : "map-pin"} size={14} color={colors.gold} />
+            <Text
+              numberOfLines={1}
+              style={[styles.detailText, { color: colors.gold, fontFamily: "Cairo_600SemiBold", flexShrink: 1 }]}
+            >
+              {branchLabel}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.footer}>
