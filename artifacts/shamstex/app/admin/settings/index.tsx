@@ -23,6 +23,7 @@ const ITEMS: { key: string; title: string; icon: string; route: string }[] = [
   { key: "payment", title: "إعدادات الدفع", icon: "wallet", route: "/admin/settings/payment" },
   { key: "update", title: "تحديثات التطبيق (إجباري واختياري)", icon: "download", route: "/admin/settings/update" },
   { key: "welcome", title: "رسالة الترحيب للمستخدمين الجدد", icon: "gift", route: "/admin/notifications?tab=welcome" },
+  { key: "popup", title: "الإشعار المنبثق عند فتح التطبيق", icon: "image", route: "/admin/settings/popup" },
 ];
 
 export default function SettingsHub() {

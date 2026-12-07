@@ -29,6 +29,7 @@ import RoleSwitchOverlay from "@/components/RoleSwitchOverlay";
 import ForceUpdateScreen from "@/components/ForceUpdateScreen";
 import MaintenanceScreen from "@/components/MaintenanceScreen";
 import FlexibleUpdateModal from "@/components/FlexibleUpdateModal";
+import StartupPopup from "@/components/StartupPopup";
 import { checkSilentOtaUpdate } from "@/lib/otaUpdates";
 import EditCountdownBar from "@/components/EditCountdownBar";
 import { KeyboardProviderSafe } from "@/components/KeyboardAware";
@@ -203,6 +204,7 @@ function RootLayoutNav() {
         <Stack.Screen name="admin/settings/shipping" options={{ headerShown: false }} />
         <Stack.Screen name="admin/settings/payment" options={{ headerShown: false }} />
         <Stack.Screen name="admin/settings/update" options={{ headerShown: false }} />
+        <Stack.Screen name="admin/settings/popup" options={{ headerShown: false }} />
         <Stack.Screen name="admin/colors" options={{ headerShown: false }} />
         <Stack.Screen name="admin/featured" options={{ headerShown: false }} />
         <Stack.Screen name="admin/edit-product/[id]" options={{ headerShown: false }} />
@@ -211,6 +213,7 @@ function RootLayoutNav() {
       <NotificationBanner />
       <RoleSwitchOverlay />
       <OfflineGate />
+      <StartupPopup blocked={(!canBypassMaintenance && isMaintenanceActive) || (!isAdmin && isForceRequired)} />
       {!canBypassMaintenance && isMaintenanceActive && (
         <View style={[StyleSheet.absoluteFillObject, { zIndex: 99998 }]} pointerEvents="auto">
           <MaintenanceScreen />

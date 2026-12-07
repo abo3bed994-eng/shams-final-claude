@@ -132,6 +132,9 @@ export default function AdminUsersScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("date");
   const [custFilter, setCustFilter] = useState<"all" | "customers" | "merchants" | "banned" | "online">("all");
+  // فلتر البطاقات العلوية (يعمل مع فلتر الحالة والبحث معاً). الضغط على البطاقة المختارة يرجع إلى «الكل».
+  const [custStatFilter, setCustStatFilter] = useState<"all" | "customers" | "merchants" | "vip" | "upgrades">("all");
+  const [staffStatFilter, setStaffStatFilter] = useState<"all" | "employee" | "supervisor" | "admin">("all");
 
   const ONLINE_WINDOW_MS = 90_000;
   const isUserOnline = (targetUser: { id?: string; phone?: string }) => {
@@ -242,7 +245,14 @@ export default function AdminUsersScreen() {
   }, [orders]);
 
   const filteredCustomers = useMemo(() => {
-    let list = activeCustomers;
+    let list = custStatFilter === "upgrades" ? pendingUpgrades : activeCustomers;
+    if (custStatFilter === "customers") {
+      list = list.filter((u) => (u.role || "customer") === "customer");
+    } else if (custStatFilter === "merchants") {
+      list = list.filter((u) => u.role === "merchant");
+    } else if (custStatFilter === "vip") {
+      list = list.filter((u) => !!u.vip);
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       list = list.filter((u) => u.name.toLowerCase().includes(q) || u.phone.includes(q));
@@ -266,13 +276,14 @@ export default function AdminUsersScreen() {
       return dateB.localeCompare(dateA);
     });
     return list;
-  }, [activeCustomers, searchQuery, sortBy, custFilter, orderCountsByUser]);
+  }, [activeCustomers, pendingUpgrades, custStatFilter, searchQuery, sortBy, custFilter, orderCountsByUser]);
 
   const filteredStaff = useMemo(() => {
-    if (!searchQuery.trim()) return staffList;
+    const base = staffStatFilter === "all" ? staffList : staffList.filter((u) => u.role === staffStatFilter);
+    if (!searchQuery.trim()) return base;
     const q = searchQuery.trim().toLowerCase();
-    return staffList.filter((u) => u.name.toLowerCase().includes(q) || u.phone.includes(q));
-  }, [staffList, searchQuery]);
+    return base.filter((u) => u.name.toLowerCase().includes(q) || u.phone.includes(q));
+  }, [staffList, searchQuery, staffStatFilter]);
 
   const saveCustomerChange = (updatedUser: User) => {
     updateRegisteredCustomer(updatedUser);
@@ -1309,82 +1320,6 @@ export default function AdminUsersScreen() {
         })}
       </View>
 
-      <View style={[styles.searchBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-        <View style={[styles.searchInputContainer, { backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4 }]}>
-          <Icon name="search" size={16} color={colors.mutedForeground} />
-          <AppTextInput
-            style={[styles.searchInput, { color: colors.foreground, fontFamily: "Cairo_400Regular" }]}
-            placeholder={activeTab === "customers" ? "بحث بالاسم أو رقم الهاتف..." : "بحث في فريق العمل..."}
-            placeholderTextColor={colors.mutedForeground + "88"}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            textAlign="right"
-          />
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery("")}>
-              <Icon name="x-circle" size={16} color={colors.mutedForeground} />
-            </Pressable>
-          )}
-        </View>
-        {activeTab === "customers" && (
-          <View style={styles.sortRow}>
-            {sortOptions.map((opt) => (
-              <Pressable
-                key={opt.key}
-                onPress={() => setSortBy(opt.key)}
-                style={[
-                  styles.sortBtn,
-                  {
-                    backgroundColor: sortBy === opt.key ? colors.gold + "22" : "transparent",
-                    borderColor: sortBy === opt.key ? colors.gold + "55" : "transparent",
-                  },
-                ]}
-              >
-                <Icon name={opt.icon} size={11} color={sortBy === opt.key ? colors.gold : colors.mutedForeground + "88"} />
-                <Text style={{
-                  color: sortBy === opt.key ? colors.gold : colors.mutedForeground + "88",
-                  fontFamily: sortBy === opt.key ? "Cairo_600SemiBold" : "Cairo_400Regular",
-                  fontSize: 11,
-                }}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-        {activeTab === "customers" && (
-          <View style={styles.sortRow}>
-            {([
-              { key: "all", label: "الكل" },
-              { key: "online", label: "متصل الآن" },
-              { key: "customers", label: "زبائن" },
-              { key: "merchants", label: "تجار" },
-              { key: "banned", label: "محظور" },
-            ] as const).map((opt) => (
-              <Pressable
-                key={opt.key}
-                onPress={() => setCustFilter(opt.key)}
-                style={[
-                  styles.sortBtn,
-                  {
-                    backgroundColor: custFilter === opt.key ? colors.gold + "22" : "transparent",
-                    borderColor: custFilter === opt.key ? colors.gold + "55" : "transparent",
-                  },
-                ]}
-              >
-                <Text style={{
-                  color: custFilter === opt.key ? colors.gold : colors.mutedForeground + "88",
-                  fontFamily: custFilter === opt.key ? "Cairo_600SemiBold" : "Cairo_400Regular",
-                  fontSize: 11,
-                }}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: bottomPad + 40 }]}
@@ -1392,24 +1327,111 @@ export default function AdminUsersScreen() {
         keyboardDismissMode="on-drag"
         nestedScrollEnabled={true}
       >
+        <View style={[styles.searchBar, { backgroundColor: colors.surface, borderBottomColor: colors.border, marginHorizontal: -16, marginTop: -16 }]}>
+          <View style={[styles.searchInputContainer, { backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4 }]}>
+            <Icon name="search" size={16} color={colors.mutedForeground} />
+            <AppTextInput
+              style={[styles.searchInput, { color: colors.foreground, fontFamily: "Cairo_400Regular" }]}
+              placeholder={activeTab === "customers" ? "بحث بالاسم أو رقم الهاتف..." : "بحث في فريق العمل..."}
+              placeholderTextColor={colors.mutedForeground + "88"}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              textAlign="right"
+            />
+            {searchQuery.length > 0 && (
+              <Pressable onPress={() => setSearchQuery("")}>
+                <Icon name="x-circle" size={16} color={colors.mutedForeground} />
+              </Pressable>
+            )}
+          </View>
+          {activeTab === "customers" && (
+            <View style={styles.sortRow}>
+              {sortOptions.map((opt) => (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => setSortBy(opt.key)}
+                  style={[
+                    styles.sortBtn,
+                    {
+                      backgroundColor: sortBy === opt.key ? colors.gold + "22" : "transparent",
+                      borderColor: sortBy === opt.key ? colors.gold + "55" : "transparent",
+                    },
+                  ]}
+                >
+                  <Icon name={opt.icon} size={11} color={sortBy === opt.key ? colors.gold : colors.mutedForeground + "88"} />
+                  <Text style={{
+                    color: sortBy === opt.key ? colors.gold : colors.mutedForeground + "88",
+                    fontFamily: sortBy === opt.key ? "Cairo_600SemiBold" : "Cairo_400Regular",
+                    fontSize: 11,
+                  }}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {activeTab === "customers" && (
+            <View style={styles.sortRow}>
+              {([
+                { key: "all", label: "الكل" },
+                { key: "online", label: "متصل الآن" },
+                { key: "banned", label: "محظور" },
+              ] as const).map((opt) => (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => setCustFilter(opt.key)}
+                  style={[
+                    styles.sortBtn,
+                    {
+                      backgroundColor: custFilter === opt.key ? colors.gold + "22" : "transparent",
+                      borderColor: custFilter === opt.key ? colors.gold + "55" : "transparent",
+                    },
+                  ]}
+                >
+                  <Text style={{
+                    color: custFilter === opt.key ? colors.gold : colors.mutedForeground + "88",
+                    fontFamily: custFilter === opt.key ? "Cairo_600SemiBold" : "Cairo_400Regular",
+                    fontSize: 11,
+                  }}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
         {activeTab === "customers" ? (
           <>
             <View style={styles.statsRow}>
-              {[
-                { label: "زبائن", value: customerCount, color: colors.foreground, icon: "user" },
-                { label: "تجار", value: merchantCount, color: colors.gold, icon: "briefcase" },
-                { label: "مميزون", value: vipCount, color: "#F39C12", icon: "star" },
-                { label: "ترقيات", value: pendingUpgrades.length, color: "#C0392B", icon: "arrow-up-circle" },
-              ].map((stat) => (
-                <View key={stat.label} style={[styles.statBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <Icon name={stat.icon} size={14} color={stat.color + "88"} />
-                  <Text style={[styles.statNum, { color: stat.color, fontFamily: "Cairo_700Bold" }]}>{stat.value}</Text>
-                  <Text style={[styles.statLabel, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>{stat.label}</Text>
-                </View>
-              ))}
+              {([
+                { key: "all", label: "الكل", value: customerList.length, color: colors.foreground, icon: "users" },
+                { key: "customers", label: "زبائن", value: customerCount, color: colors.foreground, icon: "user" },
+                { key: "merchants", label: "تجار", value: merchantCount, color: colors.gold, icon: "briefcase" },
+                { key: "vip", label: "مميزون", value: vipCount, color: "#F39C12", icon: "star" },
+                { key: "upgrades", label: "ترقيات", value: pendingUpgrades.length, color: "#C0392B", icon: "arrow-up-circle" },
+              ] as const).map((stat) => {
+                const selected = custStatFilter === stat.key;
+                return (
+                  <Pressable
+                    key={stat.key}
+                    onPress={() => setCustStatFilter(selected || stat.key === "all" ? "all" : stat.key)}
+                    style={[
+                      styles.statBox,
+                      {
+                        backgroundColor: selected ? colors.gold + "1A" : colors.card,
+                        borderColor: selected ? colors.gold : colors.border,
+                      },
+                    ]}
+                  >
+                    <Icon name={stat.icon} size={14} color={stat.color + "88"} />
+                    <Text style={[styles.statNum, { color: stat.color, fontFamily: "Cairo_700Bold" }]}>{stat.value}</Text>
+                    <Text style={[styles.statLabel, { color: selected ? colors.gold : colors.mutedForeground, fontFamily: selected ? "Cairo_700Bold" : "Cairo_400Regular" }]}>{stat.label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
-            {pendingUpgrades.length > 0 && canApproveUpgrades && (
+            {pendingUpgrades.length > 0 && canApproveUpgrades && (custStatFilter === "all" || custStatFilter === "upgrades") && (
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <View style={[styles.sectionBadge, { backgroundColor: "#C0392B" + "22" }]}>
@@ -1445,43 +1467,59 @@ export default function AdminUsersScreen() {
               </View>
             )}
 
+            {!(custStatFilter === "upgrades" && canApproveUpgrades && pendingUpgrades.length > 0) && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: "Cairo_700Bold" }]}>
-                  {searchQuery.trim() ? `نتائج البحث (${filteredCustomers.length})` : `الزبائن والتجار (${activeCustomers.length})`}
+                  {searchQuery.trim() || custStatFilter !== "all" || custFilter !== "all" ? `النتائج (${filteredCustomers.length})` : `الزبائن والتجار (${activeCustomers.length})`}
                 </Text>
               </View>
               {filteredCustomers.length === 0 && (
                 <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
                   <Icon name="search" size={28} color={colors.mutedForeground + "55"} />
                   <Text style={{ color: colors.mutedForeground, textAlign: "center", fontFamily: "Cairo_400Regular", fontSize: 13 }}>
-                    {searchQuery.trim() ? "لا توجد نتائج للبحث" : "لا يوجد زبائن مسجلون بعد"}
+                    {searchQuery.trim() ? "لا توجد نتائج للبحث" : custStatFilter !== "all" || custFilter !== "all" ? "لا توجد نتائج" : "لا يوجد زبائن مسجلون بعد"}
                   </Text>
                 </View>
               )}
               {filteredCustomers.map((u) => renderCustomerCard(u))}
             </View>
+            )}
           </>
         ) : (
           <>
             <View style={styles.statsRow}>
-              {[
-                { label: "موظفون", value: employeeCount, color: "#2980B9", icon: "tool" },
-                { label: "مشرفون", value: supervisorCount, color: "#8E44AD", icon: "shield" },
-                { label: "مدراء", value: adminCount, color: "#C0392B", icon: "star" },
-              ].map((stat) => (
-                <View key={stat.label} style={[styles.statBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <Icon name={stat.icon} size={14} color={stat.color + "88"} />
-                  <Text style={[styles.statNum, { color: stat.color, fontFamily: "Cairo_700Bold" }]}>{stat.value}</Text>
-                  <Text style={[styles.statLabel, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>{stat.label}</Text>
-                </View>
-              ))}
+              {([
+                { key: "all", label: "الكل", value: staffList.length, color: colors.foreground, icon: "users" },
+                { key: "employee", label: "موظفون", value: employeeCount, color: "#2980B9", icon: "tool" },
+                { key: "supervisor", label: "مشرفون", value: supervisorCount, color: "#8E44AD", icon: "shield" },
+                { key: "admin", label: "مدراء", value: adminCount, color: "#C0392B", icon: "star" },
+              ] as const).map((stat) => {
+                const selected = staffStatFilter === stat.key;
+                return (
+                  <Pressable
+                    key={stat.key}
+                    onPress={() => setStaffStatFilter(selected || stat.key === "all" ? "all" : stat.key)}
+                    style={[
+                      styles.statBox,
+                      {
+                        backgroundColor: selected ? colors.gold + "1A" : colors.card,
+                        borderColor: selected ? colors.gold : colors.border,
+                      },
+                    ]}
+                  >
+                    <Icon name={stat.icon} size={14} color={stat.color + "88"} />
+                    <Text style={[styles.statNum, { color: stat.color, fontFamily: "Cairo_700Bold" }]}>{stat.value}</Text>
+                    <Text style={[styles.statLabel, { color: selected ? colors.gold : colors.mutedForeground, fontFamily: selected ? "Cairo_700Bold" : "Cairo_400Regular" }]}>{stat.label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: "Cairo_700Bold" }]}>
-                  {searchQuery.trim() ? `نتائج البحث (${filteredStaff.length})` : `فريق العمل (${staffList.length})`}
+                  {searchQuery.trim() || staffStatFilter !== "all" ? `النتائج (${filteredStaff.length})` : `فريق العمل (${staffList.length})`}
                 </Text>
               </View>
               {filteredStaff.length === 0 && (

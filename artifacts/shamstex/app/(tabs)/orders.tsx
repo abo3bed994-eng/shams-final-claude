@@ -370,66 +370,52 @@ export default function OrdersScreen() {
     );
   };
 
+  // Latest handlers live in a ref so memoized rows keep stable props and only the
+  // order cards whose data actually changed re-render (big lists stay smooth).
+  const orderActionsRef = useRef<OrderRowActions>(null as unknown as OrderRowActions);
+  orderActionsRef.current = {
+    press: (order: Order) => {
+      if (editingOrderId && (user?.role === "customer" || user?.role === "merchant")) {
+        Alert.alert(
+          "تعديل الطلب جاري",
+          "أنت حالياً في وضع تعديل الطلب. يرجى إتمام تعديل طلبك أو إلغاؤه من السلة أولاً."
+        );
+        return;
+      }
+      router.push(`/order/${order.id}`);
+    },
+    statusChange: (order: Order, status: OrderStatus) => {
+      if (status === "received" && user?.role !== "admin") {
+        updateOrderStatus(order.id, status, user?.id, user?.name);
+      } else {
+        updateOrderStatus(order.id, status);
+      }
+    },
+    prevStatus: (order: Order, status: OrderStatus) => updateOrderStatus(order.id, status),
+    remove: (order: Order) =>
+      Alert.alert("حذف نهائي", "هل تريد حذف هذا الطلب نهائياً؟", [
+        { text: "إلغاء", style: "cancel" },
+        { text: "حذف", style: "destructive", onPress: () => deleteOrder(order.id) },
+      ]),
+  };
+
   const renderOrderCard = (order: Order) => {
     const userCanControlThisOrder =
       user?.role === "admin"
       || (canEditStatus && (!order.assignedTo || order.assignedTo === user?.id));
 
     return (
-      <View>
-        <OrderCard
-          order={order}
-          isAdmin={canEditStatus}
-          canControl={userCanControlThisOrder}
-          hasReturn={activeReturnOrderIds.has(order.id)}
-          branchLabel={branchLabelFor(order)}
-          onPress={() => {
-            if (editingOrderId && (user?.role === "customer" || user?.role === "merchant")) {
-              Alert.alert(
-                "تعديل الطلب جاري",
-                "أنت حالياً في وضع تعديل الطلب. يرجى إتمام تعديل طلبك أو إلغاؤه من السلة أولاً."
-              );
-              return;
-            }
-            router.push(`/order/${order.id}`);
-          }}
-          onStatusChange={
-            canEditStatus && order.status !== "cancelled" && userCanControlThisOrder
-              ? (status: OrderStatus) => {
-                  if (status === "received" && user?.role !== "admin") {
-                    updateOrderStatus(order.id, status, user?.id, user?.name);
-                  } else {
-                    updateOrderStatus(order.id, status);
-                  }
-                }
-              : undefined
-          }
-          onPrevStatus={
-            user?.role === "admin" && order.status !== "cancelled" && userCanControlThisOrder
-              ? (status: OrderStatus) => updateOrderStatus(order.id, status)
-              : undefined
-          }
-        />
-        {canDeleteOrders && (
-          <Pressable
-            onPress={() =>
-              Alert.alert("حذف نهائي", "هل تريد حذف هذا الطلب نهائياً؟", [
-                { text: "إلغاء", style: "cancel" },
-                { text: "حذف", style: "destructive", onPress: () => deleteOrder(order.id) },
-              ])
-            }
-            style={[
-              styles.deleteOrderBtn,
-              { borderColor: "#E74C3C44", backgroundColor: "#E74C3C11" },
-            ]}
-          >
-            <Icon name="trash-2" size={14} color="#E74C3C" />
-            <Text style={[{ color: "#E74C3C", fontFamily: "Cairo_500Medium", fontSize: 13 }]}>
-              حذف الطلب نهائياً
-            </Text>
-          </Pressable>
-        )}
-      </View>
+      <OrderRow
+        order={order}
+        isAdmin={canEditStatus}
+        canControl={userCanControlThisOrder}
+        hasReturn={activeReturnOrderIds.has(order.id)}
+        branchLabel={branchLabelFor(order)}
+        canAdvance={canEditStatus && order.status !== "cancelled" && userCanControlThisOrder}
+        canPrev={user?.role === "admin" && order.status !== "cancelled" && userCanControlThisOrder}
+        canDelete={canDeleteOrders}
+        actionsRef={orderActionsRef}
+      />
     );
   };
 
@@ -468,57 +454,6 @@ export default function OrdersScreen() {
       </View>
 
       <View style={{ flex: 1 }}>
-      {user?.role === "admin" && myOrders.length > 0 && (
-        <View style={[styles.branchBar, { borderBottomColor: colors.border }]}>
-          <ScrollView
-            ref={branchScrollRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            directionalLockEnabled={true}
-            nestedScrollEnabled={true}
-            contentContainerStyle={styles.branchScroll}
-            onContentSizeChange={() => {
-              if (branchScrollAligned.current) return;
-              branchScrollAligned.current = true;
-              branchScrollRef.current?.scrollToEnd({ animated: false });
-            }}
-          >
-            {branchBoxes.map((box) => {
-              const isActive = activeBranchFilter === box.key;
-              return (
-                <Pressable
-                  key={box.key}
-                  onPress={() => setBranchFilter(box.key)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isActive }}
-                  style={({ pressed }) => [
-                    styles.branchBox,
-                    {
-                      backgroundColor: isActive ? colors.gold : colors.gold + "11",
-                      borderColor: isActive ? colors.gold : colors.gold + "33",
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={{ color: isActive ? colors.background : colors.gold, fontFamily: "Cairo_700Bold", fontSize: 18 }}>
-                    {box.count}
-                  </Text>
-                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4 }}>
-                    <Icon name={box.icon as any} size={11} color={isActive ? colors.background : colors.gold} />
-                    <Text
-                      numberOfLines={1}
-                      style={{ color: isActive ? colors.background : colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 11, maxWidth: 140 }}
-                    >
-                      {box.label}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
-
        <FlatList
          data={listData}
          keyExtractor={(item) => item.id}
@@ -542,6 +477,57 @@ export default function OrdersScreen() {
                   )}
                 </View>
               </View>
+
+              {user?.role === "admin" && myOrders.length > 0 && (
+                <View style={[styles.branchBar, { borderBottomColor: colors.border }]}>
+                  <ScrollView
+                    ref={branchScrollRef}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    directionalLockEnabled={true}
+                    nestedScrollEnabled={true}
+                    contentContainerStyle={styles.branchScroll}
+                    onContentSizeChange={() => {
+                      if (branchScrollAligned.current) return;
+                      branchScrollAligned.current = true;
+                      branchScrollRef.current?.scrollToEnd({ animated: false });
+                    }}
+                  >
+                    {branchBoxes.map((box) => {
+                      const isActive = activeBranchFilter === box.key;
+                      return (
+                        <Pressable
+                          key={box.key}
+                          onPress={() => setBranchFilter(box.key)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isActive }}
+                          style={({ pressed }) => [
+                            styles.branchBox,
+                            {
+                              backgroundColor: isActive ? colors.gold : colors.gold + "11",
+                              borderColor: isActive ? colors.gold : colors.gold + "33",
+                              opacity: pressed ? 0.8 : 1,
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: isActive ? colors.background : colors.gold, fontFamily: "Cairo_700Bold", fontSize: 14 }}>
+                            {box.count}
+                          </Text>
+                          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4 }}>
+                            <Icon name={box.icon as any} size={10} color={isActive ? colors.background : colors.gold} />
+                            <Text
+                              numberOfLines={1}
+                              style={{ color: isActive ? colors.background : colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 10, maxWidth: 120 }}
+                            >
+                              {box.label}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
 
               <View style={[styles.filterGrid, { borderBottomColor: colors.border, backgroundColor: colors.background }]}>
                 {FILTERS.map(({ key, label, count }) => {
@@ -621,6 +607,66 @@ export default function OrdersScreen() {
   );
 }
 
+type OrderRowActions = {
+  press: (order: Order) => void;
+  statusChange: (order: Order, status: OrderStatus) => void;
+  prevStatus: (order: Order, status: OrderStatus) => void;
+  remove: (order: Order) => void;
+};
+
+interface OrderRowProps {
+  order: Order;
+  isAdmin: boolean;
+  canControl: boolean;
+  hasReturn: boolean;
+  branchLabel?: string;
+  canAdvance: boolean;
+  canPrev: boolean;
+  canDelete: boolean;
+  actionsRef: React.MutableRefObject<OrderRowActions>;
+}
+
+const OrderRow = React.memo(function OrderRow({
+  order,
+  isAdmin,
+  canControl,
+  hasReturn,
+  branchLabel,
+  canAdvance,
+  canPrev,
+  canDelete,
+  actionsRef,
+}: OrderRowProps) {
+  return (
+    <View>
+      <OrderCard
+        order={order}
+        isAdmin={isAdmin}
+        canControl={canControl}
+        hasReturn={hasReturn}
+        branchLabel={branchLabel}
+        onPress={() => actionsRef.current.press(order)}
+        onStatusChange={canAdvance ? (status: OrderStatus) => actionsRef.current.statusChange(order, status) : undefined}
+        onPrevStatus={canPrev ? (status: OrderStatus) => actionsRef.current.prevStatus(order, status) : undefined}
+      />
+      {canDelete && (
+        <Pressable
+          onPress={() => actionsRef.current.remove(order)}
+          style={[
+            styles.deleteOrderBtn,
+            { borderColor: "#E74C3C44", backgroundColor: "#E74C3C11" },
+          ]}
+        >
+          <Icon name="trash-2" size={14} color="#E74C3C" />
+          <Text style={[{ color: "#E74C3C", fontFamily: "Cairo_500Medium", fontSize: 13 }]}>
+            حذف الطلب نهائياً
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
@@ -654,7 +700,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   branchBar: {
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
   },
   branchScroll: {
@@ -664,13 +710,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   branchBox: {
-    minWidth: 76,
+    minWidth: 60,
     alignItems: "center" as const,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 9,
     borderWidth: 1,
-    gap: 2,
+    gap: 0,
   },
   statBox: {
     flex: 1,

@@ -141,7 +141,7 @@ export default function FlexibleUpdateModal({
           {/* Decorative glowing top ring with sparkles */}
           <View style={styles.iconOuterGlow}>
             <View style={styles.iconCircle}>
-              <Icon name="sparkles" size={32} color="#D4AF37" />
+              <Icon name="refresh-cw" size={32} color="#D4AF37" />
             </View>
           </View>
 

@@ -1223,27 +1223,6 @@ export default function CartScreen() {
               </View>
             ))}
 
-            {hasPiecesOrder && !editOrderId && (
-              <View style={[styles.salesNote, { backgroundColor: colors.gold + "11", borderColor: colors.gold + "33", borderRadius: colors.radius }]}>
-                <View style={styles.salesNoteInfoRow}>
-                  <Icon name="info" size={16} color={colors.gold} />
-                  <Text style={[styles.salesNoteText, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
-                    الوزن/الأمتار التقديرية لكل ثوب
-                  </Text>
-                </View>
-                {cart.filter(i => i.orderType === "pieces").map((item, idx) => (
-                  <View key={idx} style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 2 }}>
-                    <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_400Regular", fontSize: 12, textAlign: "right", flex: 1 }}>
-                      {item.productName} ({item.colorName}) × {item.quantity}
-                    </Text>
-                    <Text style={{ color: colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 12 }}>
-                      ≈ {item.quantity * (item.unit === "meter" ? 100 : 20) * item.unitPrice} ج.م
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
             <View style={[styles.notesSection, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
               <Text style={[styles.notesLabel, { color: colors.foreground, fontFamily: "Cairo_600SemiBold" }]}>
                 ملاحظات

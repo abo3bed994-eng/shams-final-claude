@@ -1,7 +1,5 @@
-import React, { useState } from "react";
+import React from "react";
 import {
-  ActivityIndicator,
-  Alert,
   Linking,
   Modal,
   Platform,
@@ -13,7 +11,6 @@ import {
 import Icon from "@/components/Icon";
 import { APP_VERSION, normalizeVersion } from "@/lib/version";
 import { useApp, AppSettings } from "@/context/AppContext";
-import { FS } from "@/lib/firebase";
 import { resolveStoreUrl } from "./FlexibleUpdateModal";
 
 export interface ForceUpdateScreenProps {
@@ -27,8 +24,7 @@ export default function ForceUpdateScreen({
   onClosePreview,
   draftSettings,
 }: ForceUpdateScreenProps = {}) {
-  const { settings, setSettings } = useApp();
-  const [checking, setChecking] = useState(false);
+  const { settings } = useApp();
 
   const activeSettings = preview && draftSettings ? { ...settings, ...draftSettings } : settings;
 
@@ -43,23 +39,6 @@ export default function ForceUpdateScreen({
 
   const openStore = () => {
     Linking.openURL(updateUrl).catch(() => {});
-  };
-
-  const handleCheckAgain = async () => {
-    if (preview) {
-      Alert.alert("معاينة", "هذه معاينة تجريبية، في التطبيق الفعلي يتم إعادة فحص إعدادات الخادم فوراً.");
-      return;
-    }
-    setChecking(true);
-    try {
-      const fresh = await FS.getSettings();
-      if (fresh) {
-        setSettings(fresh);
-      }
-    } catch {
-    } finally {
-      setChecking(false);
-    }
   };
 
   const content = (
@@ -110,21 +89,6 @@ export default function ForceUpdateScreen({
         >
           <Icon name="download" size={20} color="#0A0A0A" />
           <Text style={styles.btnPrimaryText}>تحديث الآن من المتجر</Text>
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [styles.btnSecondary, pressed && { opacity: 0.75 }]}
-          onPress={handleCheckAgain}
-          disabled={checking}
-        >
-          {checking ? (
-            <ActivityIndicator size="small" color="#D4AF37" />
-          ) : (
-            <>
-              <Icon name="rotate-cw" size={16} color="#D4AF37" />
-              <Text style={styles.btnSecondaryText}>التحقق مرة أخرى بعد التحديث</Text>
-            </>
-          )}
         </Pressable>
 
         {preview && onClosePreview ? (

@@ -421,6 +421,12 @@ export interface AppSettings {
     title?: string;
     body?: string;
   };
+  startupPopup?: {
+    enabled?: boolean;
+    imageUri?: string;
+    title?: string;
+    message?: string;
+  };
 }
 
 export interface PriceMenuSettings {

@@ -1646,9 +1646,9 @@ export default function ProductDetailScreen() {
                       numberOfLines={1}
                       ellipsizeMode="tail"
                       style={{
-                        color: colors.goldLight,
-                        fontFamily: "Cairo_600SemiBold",
-                        fontSize: 13,
+                        color: colors.isDark ? colors.goldLight : colors.gold,
+                        fontFamily: "Cairo_700Bold",
+                        fontSize: 16,
                         flexShrink: 1,
                         textAlign: "right",
                       }}
