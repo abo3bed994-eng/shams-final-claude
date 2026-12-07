@@ -28,7 +28,6 @@ export default function StartupPopup({ blocked = false }: { blocked?: boolean })
   const popupId = active ? startupPopupId(popup) : "";
 
   const [visible, setVisible] = useState(false);
-  const [ratio, setRatio] = useState(0.8); // width / height
   const opacity = useRef(new Animated.Value(0)).current;
   const { width: winW, height: winH } = useWindowDimensions();
 
@@ -81,9 +80,9 @@ export default function StartupPopup({ blocked = false }: { blocked?: boolean })
 
   if (!shown || !popup) return null;
 
-  const cardW = Math.min(winW - 48, 400);
-  const maxH = winH * 0.72;
-  const cardH = Math.min(cardW / Math.min(Math.max(ratio, 0.5), 1.8), maxH);
+  // Large card covering about 80% of the screen; the image fills it (cover).
+  const cardW = Math.min(winW * 0.88, 560);
+  const cardH = winH * 0.8;
   const title = popup.title?.trim();
   const message = popup.message?.trim();
 
@@ -97,11 +96,6 @@ export default function StartupPopup({ blocked = false }: { blocked?: boolean })
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={150}
-          onLoad={(e: any) => {
-            const w = e?.source?.width;
-            const h = e?.source?.height;
-            if (w > 0 && h > 0) setRatio(w / h);
-          }}
         />
         {(title || message) ? (
           <LinearGradient
