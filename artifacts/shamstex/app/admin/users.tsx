@@ -13,6 +13,7 @@ import { router } from "expo-router";
 import Icon from "@/components/Icon";
 import AppTextInput from "@/components/AppTextInput";
 import * as Haptics from "expo-haptics";
+import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useApp, User, UserRole, EmployeePermission } from "@/context/AppContext";
@@ -357,6 +358,60 @@ export default function AdminUsersScreen() {
     const target = customerList.find((u) => u.id === userId);
     if (target) saveCustomerChange({ ...target, vip: !target.vip, lastUpdated: new Date().toISOString() } as any);
   };
+
+  // Close a merchant-upgrade request by making the customer VIP instead (silent:
+  // no notification). VIP customers no longer see the upgrade request card.
+  const handleVipUpgrade = (userId: string) => {
+    if (!canApproveUpgrades) {
+      Alert.alert("غير مسموح", "ليس لديك صلاحية الموافقة على الترقيات.");
+      return;
+    }
+    const target = customerList.find((u) => u.id === userId);
+    if (!target) return;
+    Alert.alert("عميل مميز", `تعيين "${target.name}" عميلاً مميزاً بدلاً من ترقيته إلى تاجر؟`, [
+      { text: "إلغاء", style: "cancel" },
+      {
+        text: "تأكيد",
+        onPress: () => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          saveCustomerChange({ ...target, vip: true, upgradeStatus: undefined, lastUpdated: new Date().toISOString() } as any);
+        },
+      },
+    ]);
+  };
+
+  const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
+  const copyPhone = async (phone: string) => {
+    if (!phone) return;
+    try {
+      await Clipboard.setStringAsync(phone);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setCopiedPhone(phone);
+      setTimeout(() => setCopiedPhone((cur) => (cur === phone ? null : cur)), 1500);
+    } catch {}
+  };
+
+  const renderPhoneRow = (phone: string) => (
+    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
+      <Text style={[styles.userPhone, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
+        {phone}
+      </Text>
+      {!!phone && (
+        <Pressable
+          onPress={() => copyPhone(phone)}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="نسخ الرقم"
+          style={{ flexDirection: "row-reverse", alignItems: "center", gap: 3 }}
+        >
+          <Icon name={copiedPhone === phone ? "check" : "copy"} size={12} color={copiedPhone === phone ? "#27AE60" : colors.mutedForeground} />
+          {copiedPhone === phone && (
+            <Text style={{ color: "#27AE60", fontFamily: "Cairo_500Medium", fontSize: 10 }}>تم النسخ</Text>
+          )}
+        </Pressable>
+      )}
+    </View>
+  );
 
   const handleApproveUpgrade = (userId: string) => {
     if (!canApproveUpgrades) {
@@ -802,9 +857,7 @@ export default function AdminUsersScreen() {
                 </View>
               )}
             </View>
-            <Text style={[styles.userPhone, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
-              {u.phone}
-            </Text>
+            {renderPhoneRow(u.phone)}
             <View style={styles.userMetaRow}>
               {totalOrders > 0 && (
                 <View style={styles.userMetaItem}>
@@ -1025,9 +1078,7 @@ export default function AdminUsersScreen() {
                 </View>
               )}
             </View>
-            <Text style={[styles.userPhone, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
-              {u.phone}
-            </Text>
+            {renderPhoneRow(u.phone)}
             {showPermissions && (
               <View style={[styles.userMetaRow, { flexWrap: "wrap", gap: 6 }]}>
                 <View style={styles.userMetaItem}>
@@ -1446,7 +1497,7 @@ export default function AdminUsersScreen() {
                   <View key={u.id} style={[styles.upgradeCard, { backgroundColor: colors.gold + "08", borderColor: colors.gold + "33", borderRadius: colors.radius }]}>
                     <View style={styles.userInfo}>
                       <Text style={[styles.upgradeUserName, { color: colors.foreground, fontFamily: "Cairo_700Bold" }]}>{u.name}</Text>
-                      <Text style={[styles.userPhone, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>{u.phone}</Text>
+                      {renderPhoneRow(u.phone)}
                       {u.registeredAt && (
                         <Text style={{ color: colors.mutedForeground + "88", fontFamily: "Cairo_400Regular", fontSize: 10, marginTop: 2 }}>
                           مسجل منذ {formatDate(u.registeredAt)}
@@ -1456,6 +1507,10 @@ export default function AdminUsersScreen() {
                     <View style={styles.upgradeActions}>
                       <Pressable onPress={() => handleRejectUpgrade(u.id)} style={[styles.rejectBtn, { borderColor: colors.destructive + "66", borderRadius: 8 }]}>
                         <Icon name="x" size={14} color={colors.destructive} />
+                      </Pressable>
+                      <Pressable onPress={() => handleVipUpgrade(u.id)} style={[styles.rejectBtn, { width: undefined, paddingHorizontal: 10, flexDirection: "row-reverse", gap: 4, borderColor: colors.gold + "88", borderRadius: 8 }]}>
+                        <Icon name="star" size={13} color={colors.gold} />
+                        <Text style={{ color: colors.gold, fontFamily: "Cairo_600SemiBold", fontSize: 12 }}>عميل مميز</Text>
                       </Pressable>
                       <Pressable onPress={() => handleApproveUpgrade(u.id)} style={[styles.approveBtn, { backgroundColor: colors.gold, borderRadius: 8 }]}>
                         <Icon name="check" size={14} color={colors.background} />

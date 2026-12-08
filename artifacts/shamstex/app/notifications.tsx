@@ -45,24 +45,34 @@ export default function NotificationsScreen() {
         Alert.alert("تم", `تمت ترقية ${userName} إلى تاجر مسبقاً`);
         return;
       }
+      if (targetUser?.vip && targetUser?.upgradeStatus !== "pending") {
+        Alert.alert("تم", `تم تعيين ${userName} عميلاً مميزاً مسبقاً`);
+        return;
+      }
       if (targetUser?.upgradeStatus === "rejected") {
         Alert.alert("تم", `تم رفض طلب ترقية ${userName} مسبقاً`);
         return;
       }
 
+      // Android alerts show at most 3 buttons, so there "cancel" is a tap
+      // outside / back (cancelable); iOS keeps an explicit cancel button.
+      const rejectBtn = { text: "رفض", style: "destructive" as const, onPress: () => {
+        if (targetUser) updateRegisteredCustomer({ ...targetUser, upgradeStatus: "rejected" });
+      }};
+      // Silent: make the customer VIP instead of merchant and close the request.
+      const vipBtn = { text: "عميل مميز", onPress: () => {
+        if (targetUser) updateRegisteredCustomer({ ...targetUser, vip: true, upgradeStatus: undefined } as any);
+      }};
+      const approveBtn = { text: "موافقة", onPress: () => {
+        if (targetUser) updateRegisteredCustomer({ ...targetUser, role: "merchant", upgradeStatus: "approved" });
+        Alert.alert("تم", `تمت ترقية ${userName} إلى تاجر`);
+      }};
+      const cancelBtn = { text: "إلغاء", style: "cancel" as const };
       Alert.alert(
         "طلب ترقية إلى تاجر",
         `يطلب ${userName} الترقية إلى تاجر. ما قرارك؟`,
-        [
-          { text: "رفض", style: "destructive", onPress: () => {
-            if (targetUser) updateRegisteredCustomer({ ...targetUser, upgradeStatus: "rejected" });
-          }},
-          { text: "إلغاء", style: "cancel" },
-          { text: "موافقة", onPress: () => {
-            if (targetUser) updateRegisteredCustomer({ ...targetUser, role: "merchant", upgradeStatus: "approved" });
-            Alert.alert("تم", `تمت ترقية ${userName} إلى تاجر`);
-          }},
-        ]
+        Platform.OS === "android" ? [rejectBtn, vipBtn, approveBtn] : [rejectBtn, cancelBtn, vipBtn, approveBtn],
+        { cancelable: true }
       );
       return;
     }

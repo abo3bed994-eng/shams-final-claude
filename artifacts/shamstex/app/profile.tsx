@@ -42,6 +42,18 @@ export default function ProfileScreen() {
   const myOrdersCount = orders.filter((o) => o.userId === user?.id).length;
 
   const handleUpgradeRequest = () => {
+    if (!user || requestSent || user.upgradeStatus === "pending") return;
+    Alert.alert(
+      isRTL ? "طلب ترقية إلى تاجر" : "Merchant Upgrade",
+      isRTL ? "هل تريد إرسال طلب ترقية حسابك إلى تاجر؟" : "Send a request to upgrade your account to merchant?",
+      [
+        { text: isRTL ? "إلغاء" : "Cancel", style: "cancel" },
+        { text: isRTL ? "تأكيد" : "Confirm", onPress: sendUpgradeRequest },
+      ]
+    );
+  };
+
+  const sendUpgradeRequest = () => {
     if (!user) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setRequestSent(true);
