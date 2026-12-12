@@ -47,6 +47,10 @@ const isOwnerPhone = (phone: string) => {
   return samePhone(phone, "+201221131138") || samePhone(phone, "01221131138");
 };
 
+// Only regular customers may use the app without a password. Merchants and
+// staff (supervisor / employee / admin) must always have one.
+const roleRequiresPassword = (role?: string) => !!role && role !== "customer";
+
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -159,9 +163,14 @@ export default function LoginScreen() {
       } else if (existing) {
         if (existing.pin) {
           setStep("enterPin");
-        } else {
+        } else if (roleRequiresPassword(existing.role)) {
+          // Merchants and staff MUST have a password. Regular customers don't.
+          setPin("");
+          setConfirmPin("");
           setPinPurpose("existingNoPin");
           setStep("setPin");
+        } else {
+          await finishLogin(existing.name, (existing.role as any) || "customer", { ...existing, phone: verifiedPhone });
         }
       } else {
         setStep("name");
@@ -259,7 +268,10 @@ export default function LoginScreen() {
           }
         }
       } else {
-        forgotPinModeRef.current = true;
+        // No password on this account: verify by OTP, then
+        // proceedAfterOtpVerified decides (customer → straight in,
+        // merchant/staff → must create a password).
+        forgotPinModeRef.current = false;
         try {
           await sendOtp();
         } finally {
@@ -430,16 +442,9 @@ export default function LoginScreen() {
 
   const handleVerifyPin = async () => {
     const isOwner = isOwnerPhone(e164Phone);
-    if (isOwner) {
-      if (pin.trim().length < 4) {
-        setError("يرجى إدخال كلمة المرور (4 خانات على الأقل)");
-        return;
-      }
-    } else {
-      if (pin.length !== 4) {
-        setError("كلمة المرور يجب أن تكون 4 أرقام");
-        return;
-      }
+    if (pin.length === 0) {
+      setError("يرجى إدخال كلمة المرور");
+      return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setLoading(true);
@@ -520,17 +525,9 @@ export default function LoginScreen() {
   };
 
   const handleSetPinSubmit = async () => {
-    const isOwner = isOwnerPhone(e164Phone);
-    if (isOwner) {
-      if (pin.trim().length < 4) {
-        setError("كلمة المرور يجب أن تتكون من 4 خانات على الأقل");
-        return;
-      }
-    } else {
-      if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
-        setError("كلمة المرور يجب أن تكون 4 أرقام");
-        return;
-      }
+    if (pin.trim().length < 4) {
+      setError("كلمة المرور يجب أن تتكون من 4 خانات على الأقل");
+      return;
     }
     if (pin !== confirmPin) {
       setError("كلمتا المرور غير متطابقتين");
@@ -605,11 +602,9 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
-    // After registering, prompt the new customer to set a 4-digit PIN.
-    setPin("");
-    setConfirmPin("");
-    setPinPurpose("newUser");
-    setStep("setPin");
+    // Regular customers don't need a password: go straight into the app.
+    // They can add one later from account settings.
+    await finishLogin(trimmed, "customer", newUser);
   };
 
   // ---------- DEV-ONLY admin login (stripped from production builds) ----------
@@ -956,31 +951,31 @@ export default function LoginScreen() {
               <Text style={[styles.cardSubtitle, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
                 {isOwnerPhone(e164Phone)
                   ? "أدخل كلمة المرور للمتابعة إلى كود OTP"
-                  : "أدخل كلمة المرور المكوّنة من 4 أرقام"}
+                  : "أدخل كلمة المرور الخاصة بحسابك"}
               </Text>
               <View style={[styles.inputWrapper, { backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4 }]}>
                 <Icon name="lock" size={18} color={colors.mutedForeground} />
                 <AppTextInput
-                  style={[isOwnerPhone(e164Phone) ? styles.inputPassword : styles.inputPin, { color: colors.foreground }]}
-                  placeholder={isOwnerPhone(e164Phone) ? "أدخل كلمة المرور" : "• • • •"}
+                  style={[styles.inputPassword, { color: colors.foreground }]}
+                  placeholder="أدخل كلمة المرور"
                   placeholderTextColor={colors.mutedForeground}
                   value={pin}
                   onChangeText={(v) => {
-                    setPin(isOwnerPhone(e164Phone) ? v : v.replace(/\D/g, "").slice(0, 4));
+                    setPin(v);
                     setError("");
                   }}
-                  keyboardType={isOwnerPhone(e164Phone) ? "default" : "numeric"}
-                  textAlign={isOwnerPhone(e164Phone) ? "right" : "center"}
-                  maxLength={isOwnerPhone(e164Phone) ? 50 : 4}
+                  keyboardType="default"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  textAlign="right"
+                  maxLength={50}
                   secureTextEntry={!showPassword}
                   autoFocus
                   onSubmitEditing={handleVerifyPin}
                 />
-                {isOwnerPhone(e164Phone) && (
-                  <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
-                    <Icon name={showPassword ? "eye-off" : "eye"} size={20} color={colors.mutedForeground} />
-                  </Pressable>
-                )}
+                <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
+                  <Icon name={showPassword ? "eye-off" : "eye"} size={20} color={colors.mutedForeground} />
+                </Pressable>
               </View>
               {error ? (
                 <View style={[styles.errorBox, { backgroundColor: "#E74C3C11", borderColor: "#E74C3C44" }]}>
@@ -992,7 +987,7 @@ export default function LoginScreen() {
                 label={isOwnerPhone(e164Phone) ? "تأكيد ومتابعة للكود" : "دخول"}
                 onPress={handleVerifyPin}
                 loading={loading}
-                disabled={isOwnerPhone(e164Phone) ? pin.trim().length < 4 : pin.length !== 4}
+                disabled={pin.length === 0}
                 style={{ width: "100%" }}
               />
               <Pressable onPress={handleForgotPin} disabled={loading}>
@@ -1014,60 +1009,56 @@ export default function LoginScreen() {
                 <Icon name="shield" size={28} color={colors.gold} />
               </View>
               <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: "Cairo_700Bold" }]}>
-                {isOwnerPhone(e164Phone)
-                  ? (pinPurpose === "reset" ? "إعادة تعيين كلمة المرور" : "تعيين كلمة المرور")
-                  : (pinPurpose === "reset" ? "إعادة تعيين كلمة المرور (4 أرقام)" : "إنشاء كلمة مرور من 4 أرقام")}
+                {pinPurpose === "reset" ? "إعادة إنشاء كلمة مرور" : "إنشاء كلمة مرور"}
               </Text>
               <Text style={[styles.cardSubtitle, { color: colors.mutedForeground, fontFamily: "Cairo_400Regular" }]}>
-                {isOwnerPhone(e164Phone)
-                  ? "أدخل كلمة مرور (حروف، أرقام، رموز - 4 خانات على الأقل)"
-                  : "أدخل كلمة مرور جديدة من 4 أرقام وتأكيدها"}
+                {"اكتب كلمة المرور التي تريدها (4 خانات على الأقل) ثم أكّدها"}
               </Text>
               <View style={[styles.inputWrapper, { backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4 }]}>
                 <Icon name="lock" size={18} color={colors.mutedForeground} />
                 <AppTextInput
-                  style={[isOwnerPhone(e164Phone) ? styles.inputPassword : styles.inputPin, { color: colors.foreground }]}
-                  placeholder={isOwnerPhone(e164Phone) ? "كلمة المرور الجديدة" : "كلمة المرور الجديدة (4 أرقام)"}
+                  style={[styles.inputPassword, { color: colors.foreground }]}
+                  placeholder="كلمة المرور الجديدة"
                   placeholderTextColor={colors.mutedForeground}
                   value={pin}
                   onChangeText={(v) => {
-                    setPin(isOwnerPhone(e164Phone) ? v : v.replace(/\D/g, "").slice(0, 4));
+                    setPin(v);
                     setError("");
                   }}
-                  keyboardType={isOwnerPhone(e164Phone) ? "default" : "numeric"}
-                  textAlign={isOwnerPhone(e164Phone) ? "right" : "center"}
-                  maxLength={isOwnerPhone(e164Phone) ? 50 : 4}
+                  keyboardType="default"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  textAlign="right"
+                  maxLength={50}
                   secureTextEntry={!showPassword}
                   autoFocus
                 />
-                {isOwnerPhone(e164Phone) && (
-                  <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
-                    <Icon name={showPassword ? "eye-off" : "eye"} size={20} color={colors.mutedForeground} />
-                  </Pressable>
-                )}
+                <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
+                  <Icon name={showPassword ? "eye-off" : "eye"} size={20} color={colors.mutedForeground} />
+                </Pressable>
               </View>
               <View style={[styles.inputWrapper, { backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4 }]}>
                 <Icon name="lock" size={18} color={colors.mutedForeground} />
                 <AppTextInput
-                  style={[isOwnerPhone(e164Phone) ? styles.inputPassword : styles.inputPin, { color: colors.foreground }]}
-                  placeholder={isOwnerPhone(e164Phone) ? "تأكيد كلمة المرور" : "تأكيد كلمة المرور (4 أرقام)"}
+                  style={[styles.inputPassword, { color: colors.foreground }]}
+                  placeholder="تأكيد كلمة المرور"
                   placeholderTextColor={colors.mutedForeground}
                   value={confirmPin}
                   onChangeText={(v) => {
-                    setConfirmPin(isOwnerPhone(e164Phone) ? v : v.replace(/\D/g, "").slice(0, 4));
+                    setConfirmPin(v);
                     setError("");
                   }}
-                  keyboardType={isOwnerPhone(e164Phone) ? "default" : "numeric"}
-                  textAlign={isOwnerPhone(e164Phone) ? "right" : "center"}
-                  maxLength={isOwnerPhone(e164Phone) ? 50 : 4}
+                  keyboardType="default"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  textAlign="right"
+                  maxLength={50}
                   secureTextEntry={!showConfirmPassword}
                   onSubmitEditing={handleSetPinSubmit}
                 />
-                {isOwnerPhone(e164Phone) && (
-                  <Pressable onPress={() => setShowConfirmPassword(!showConfirmPassword)} hitSlop={8}>
-                    <Icon name={showConfirmPassword ? "eye-off" : "eye"} size={20} color={colors.mutedForeground} />
-                  </Pressable>
-                )}
+                <Pressable onPress={() => setShowConfirmPassword(!showConfirmPassword)} hitSlop={8}>
+                  <Icon name={showConfirmPassword ? "eye-off" : "eye"} size={20} color={colors.mutedForeground} />
+                </Pressable>
               </View>
               {error ? (
                 <View style={[styles.errorBox, { backgroundColor: "#E74C3C11", borderColor: "#E74C3C44" }]}>
@@ -1079,7 +1070,7 @@ export default function LoginScreen() {
                 label="حفظ ودخول"
                 onPress={handleSetPinSubmit}
                 loading={loading}
-                disabled={isOwnerPhone(e164Phone) ? (pin.trim().length < 4 || confirmPin.trim().length < 4) : (pin.length !== 4 || confirmPin.length !== 4)}
+                disabled={pin.trim().length < 4 || confirmPin.length === 0}
                 style={{ width: "100%" }}
               />
             </>
@@ -1219,17 +1210,6 @@ const styles = StyleSheet.create({
     height: 44,
     paddingVertical: 0,
     textAlign: "right",
-    textAlignVertical: "center",
-    includeFontPadding: false,
-  },
-  inputPin: {
-    flex: 1,
-    fontSize: 18,
-    fontFamily: "Cairo_700Bold",
-    letterSpacing: 6,
-    height: 44,
-    paddingVertical: 0,
-    textAlign: "center",
     textAlignVertical: "center",
     includeFontPadding: false,
   },

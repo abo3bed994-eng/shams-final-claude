@@ -28,7 +28,11 @@ export default function SettingsScreen() {
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState("");
 
-  const hasExistingPin = Boolean(user?.pin || registeredCustomers.find((c) => user?.phone && samePhone(c.phone, user.phone))?.pin);
+  const ownRecord = registeredCustomers.find((c) => user?.phone && samePhone(c.phone, user.phone));
+  const hasExistingPin = Boolean(user?.pin || ownRecord?.pin);
+  // Only regular customers may turn their password off; merchants/staff must keep one.
+  const canRemovePin = user?.role === "customer" && !isOwner && hasExistingPin;
+  const [removingPin, setRemovingPin] = useState(false);
   const [showPinChangeForm, setShowPinChangeForm] = useState(false);
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -66,33 +70,19 @@ export default function SettingsScreen() {
 
   const handleSavePin = async () => {
     setPinError("");
-    if (isOwner) {
-      if (hasExistingPin && (!currentPin || !verifyCustomerPin(user.phone, currentPin))) {
-        setPinError("كلمة المرور الحالية غير صحيحة.");
-        return;
-      }
-      if (newPin.trim().length < 4) {
-        setPinError("كلمة المرور الجديدة يجب أن تتكون من 4 خانات على الأقل.");
-        return;
-      }
-      if (newPin !== confirmPin) {
-        setPinError("كلمة المرور وتأكيدها غير متطابقين.");
-        return;
-      }
-    } else {
-      if (hasExistingPin && (!currentPin || currentPin.length !== 4 || !verifyCustomerPin(user.phone, currentPin))) {
-        setPinError(currentPin.length === 4 ? "كلمة السر الحالية غير صحيحة." : "يرجى إدخال كلمة السر الحالية (4 أرقام).");
-        return;
-      }
-      if (newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
-        setPinError("كلمة السر الجديدة يجب أن تتكون من 4 أرقام.");
-        return;
-      }
-      if (newPin !== confirmPin) {
-        setPinError("كلمة السر وتأكيدها غير متطابقين.");
-        return;
-      }
+    if (hasExistingPin && (!currentPin || !verifyCustomerPin(user.phone, currentPin))) {
+      setPinError("كلمة المرور الحالية غير صحيحة.");
+      return;
     }
+    if (newPin.trim().length < 4) {
+      setPinError("كلمة المرور الجديدة يجب أن تتكون من 4 خانات على الأقل.");
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinError("كلمة المرور وتأكيدها غير متطابقين.");
+      return;
+    }
+    const wasNew = !hasExistingPin;
 
     setSavingPin(true);
     try {
@@ -102,13 +92,45 @@ export default function SettingsScreen() {
       setNewPin("");
       setConfirmPin("");
       setShowPinChangeForm(false);
-      showToast("تم تغيير كلمة المرور بنجاح", "success");
-      Alert.alert("تم التحديث", "تم تغيير كلمة المرور بنجاح.", [{ text: "حسناً" }]);
+      showToast(wasNew ? "تم إنشاء كلمة المرور بنجاح" : "تم تغيير كلمة المرور بنجاح", "success");
+      Alert.alert("تم الحفظ", wasNew ? "تم إنشاء كلمة المرور بنجاح." : "تم تغيير كلمة المرور بنجاح.", [{ text: "حسناً" }]);
     } catch {
       setPinError("تعذر تغيير كلمة المرور، يرجى المحاولة مرة أخرى.");
     } finally {
       setSavingPin(false);
     }
+  };
+
+  const handleRemovePin = async () => {
+    setPinError("");
+    if (!canRemovePin) return;
+    if (!currentPin || !verifyCustomerPin(user.phone, currentPin)) {
+      setPinError("كلمة المرور الحالية غير صحيحة.");
+      return;
+    }
+    Alert.alert("إيقاف كلمة المرور", "هل تريد إيقاف كلمة المرور؟ سيتم الدخول إلى حسابك برمز التحقق فقط.", [
+      { text: "تراجع", style: "cancel" },
+      {
+        text: "إيقاف",
+        style: "destructive",
+        onPress: async () => {
+          setRemovingPin(true);
+          try {
+            const base = ownRecord ?? user;
+            updateRegisteredCustomer({ ...base, pin: undefined } as any);
+            setCurrentPin("");
+            setNewPin("");
+            setConfirmPin("");
+            setShowPinChangeForm(false);
+            showToast("تم إيقاف كلمة المرور", "success");
+          } catch {
+            setPinError("تعذر إيقاف كلمة المرور، يرجى المحاولة مرة أخرى.");
+          } finally {
+            setRemovingPin(false);
+          }
+        },
+      },
+    ]);
   };
 
   const handleLogout = () => {
@@ -174,24 +196,24 @@ export default function SettingsScreen() {
       <Text style={[styles.inputLabel, { color: colors.foreground }]}>{label}</Text>
       <View style={[styles.inputBox, { backgroundColor: colors.input, borderColor: colors.border, borderRadius: colors.radius - 4 }]}>
         <AppTextInput
-          style={[isOwner ? styles.textInput : styles.textInputPin, { color: colors.foreground }]}
-          placeholder={placeholder || (isOwner ? "أدخل كلمة المرور" : "••••")}
+          style={[styles.textInput, { color: colors.foreground }]}
+          placeholder={placeholder || "أدخل كلمة المرور"}
           placeholderTextColor={colors.mutedForeground}
           value={value}
           onChangeText={(v) => {
-            setter(isOwner ? v : v.replace(/\D/g, "").slice(0, 4));
+            setter(v);
             setPinError("");
           }}
-          textAlign={isOwner ? "right" : "center"}
-          keyboardType={isOwner ? "default" : "numeric"}
-          maxLength={isOwner ? 50 : 4}
+          textAlign="right"
+          keyboardType="default"
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={50}
           secureTextEntry={!showPasswordText}
         />
-        {isOwner && (
-          <Pressable onPress={() => setShowPasswordText(!showPasswordText)} hitSlop={8}>
-            <Icon name={showPasswordText ? "eye-off" : "eye"} size={18} color={colors.mutedForeground} />
-          </Pressable>
-        )}
+        <Pressable onPress={() => setShowPasswordText(!showPasswordText)} hitSlop={8}>
+          <Icon name={showPasswordText ? "eye-off" : "eye"} size={18} color={colors.mutedForeground} />
+        </Pressable>
       </View>
     </View>
   );
@@ -209,9 +231,7 @@ export default function SettingsScreen() {
     </View>
   );
 
-  const canSavePin = isOwner
-    ? newPin.trim().length >= 4 && confirmPin.trim().length >= 4 && (!hasExistingPin || currentPin.trim().length >= 4) && !savingPin
-    : newPin.length === 4 && confirmPin.length === 4 && (!hasExistingPin || currentPin.length === 4) && !savingPin;
+  const canSavePin = newPin.trim().length >= 4 && confirmPin.length > 0 && (!hasExistingPin || currentPin.length > 0) && !savingPin;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -241,11 +261,13 @@ export default function SettingsScreen() {
             isOwner ? "كلمة مرور الإدارة" : "كلمة المرور",
             isOwner
               ? "كلمة مرور خاصة بحساب المدير الأساسي (حروف، أرقام، رموز)"
-              : "رمز مرور يُستخدم لتسجيل الدخول السريع",
+              : hasExistingPin
+                ? "كلمة المرور تحمي حسابك عند تسجيل الدخول"
+                : "اختياري: أضف كلمة مرور لحماية حسابك عند تسجيل الدخول",
             <>
               {!showPinChangeForm ? (
                 <GoldButton
-                  label="تغيير كلمة المرور"
+                  label={hasExistingPin ? "تغيير كلمة المرور" : "إنشاء كلمة مرور"}
                   onPress={() => {
                     setShowPinChangeForm(true);
                     setPinError("");
@@ -258,16 +280,16 @@ export default function SettingsScreen() {
                 <View style={{ gap: 4 }}>
                   {hasExistingPin ? renderPasswordInput("كلمة المرور الحالية", currentPin, setCurrentPin) : null}
                   {renderPasswordInput(
-                    isOwner ? "كلمة المرور الجديدة (4 خانات فأكثر)" : "كلمة المرور الجديدة (4 أرقام)",
+                    "كلمة المرور الجديدة (4 خانات فأكثر)",
                     newPin,
                     setNewPin,
-                    isOwner ? "أدخل كلمة المرور الجديدة" : "••••"
+                    "أدخل كلمة المرور الجديدة"
                   )}
                   {renderPasswordInput(
                     "تأكيد كلمة المرور الجديدة",
                     confirmPin,
                     setConfirmPin,
-                    isOwner ? "أعد كتابة كلمة المرور للتأكيد" : "••••"
+                    "أعد كتابة كلمة المرور للتأكيد"
                   )}
                   {pinError ? (
                     <View style={[styles.errorBanner, { backgroundColor: colors.destructive + "15", borderColor: colors.destructive + "33" }]}>
@@ -297,6 +319,18 @@ export default function SettingsScreen() {
                       <Text style={[styles.cancelBtnText, { color: colors.mutedForeground }]}>إلغاء</Text>
                     </Pressable>
                   </View>
+                  {canRemovePin ? (
+                    <Pressable
+                      onPress={handleRemovePin}
+                      disabled={removingPin || savingPin}
+                      hitSlop={8}
+                      style={({ pressed }) => ({ marginTop: 12, alignSelf: "center", opacity: pressed ? 0.5 : 0.85 })}
+                    >
+                      <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_500Medium", fontSize: 12, textAlign: "center" }}>
+                        إيقاف كلمة المرور (اكتب كلمة المرور الحالية أولاً)
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               )}
             </>
@@ -335,7 +369,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   textInput: { flex: 1, fontSize: 14, fontFamily: "Cairo_500Medium", minHeight: 28 },
-  textInputPin: { flex: 1, fontSize: 18, fontFamily: "Cairo_700Bold", letterSpacing: 8, minHeight: 32 },
   errorText: { fontSize: 11, fontFamily: "Cairo_500Medium", textAlign: "right", marginTop: 4 },
   errorBanner: { flexDirection: "row-reverse", alignItems: "center", gap: 8, padding: 10, borderWidth: 1, borderRadius: 8, marginVertical: 6 },
   errorBannerText: { fontSize: 12, fontFamily: "Cairo_500Medium", flex: 1, textAlign: "right" },
