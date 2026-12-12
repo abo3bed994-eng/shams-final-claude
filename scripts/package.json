@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "hello": "tsx ./src/hello.ts",
-    "backup": "node ./backup/backup-firestore.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "backup": "node ./backup/backup-firestore.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0"
