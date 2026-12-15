@@ -86,6 +86,8 @@ export interface ColorOption {
   // Product-level availability. `false` keeps the colour visible to customers
   // as "غير متوفر حالياً" instead of removing it. Missing = available.
   available?: boolean;
+  // Colour code in «المحتسب» (e.g. "002"). Set on the global colour palette.
+  code?: string;
 }
 
 // Key stored in a customer's `restockAlerts` list for one product colour.
@@ -102,6 +104,8 @@ export interface CompanionMaterial {
   maxPercentage?: number;
   colors?: ColorOption[];
   inStock: boolean;
+  // Material code in «المحتسب» without the colour part (e.g. "1354").
+  muhtasebCode?: string;
 }
 
 export interface CompanionSelection {
@@ -150,6 +154,8 @@ export interface Product {
   // Manual price-menu markers controlled by the administrator.
   priceTrend?: "up" | "down";
   priceMenuNew?: boolean;
+  // Fabric code in «المحتسب» without the colour part (e.g. "1354").
+  muhtasebCode?: string;
 }
 
 export interface CartItem {

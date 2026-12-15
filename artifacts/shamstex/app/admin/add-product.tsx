@@ -26,6 +26,7 @@ import FabricSpecsEditor from "@/components/FabricSpecsEditor";
 import { CompositionEntry, normalizeComposition, compositionPercentTotal, parseOptionalPositiveNumber } from "@/lib/fabric";
 import { sortColorsByGlobal } from "@/lib/colorUtils";
 import { useAdminGuard } from "@/hooks/useAdminGuard";
+import { normalizeMuhtasebCode } from "@/lib/muhtaseb";
 
 export default function AddProductScreen() {
   useAdminGuard("edit_products");
@@ -42,6 +43,7 @@ export default function AddProductScreen() {
   const [offerPrice, setOfferPrice] = useState("");
   const [wholesalePrice, setWholesalePrice] = useState("");
   const [description, setDescription] = useState("");
+  const [muhtasebCode, setMuhtasebCode] = useState("");
   const [selectedColors, setSelectedColors] = useState<ColorOption[]>([]);
   const [images, setImages] = useState<string[]>([]);
   const [unit, setUnit] = useState<"meter" | "kilo">("meter");
@@ -144,6 +146,7 @@ export default function AddProductScreen() {
       composition: normalizedComp.length > 0 ? normalizedComp : undefined,
       companionMaterialIds: companionMaterialIds.length > 0 ? companionMaterialIds : undefined,
       minimumOrderQuantity: minimumQty,
+      muhtasebCode: muhtasebCode.trim() || undefined,
     };
 
     try {
@@ -280,6 +283,30 @@ export default function AddProductScreen() {
               />
             </View>
           ))}
+
+          <View style={styles.fieldGroup}>
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium" }]}>
+              كود الخامة في المحتسب (بدون كود اللون)
+            </Text>
+            <AppTextInput
+              style={[
+                styles.textInput,
+                {
+                  color: colors.foreground,
+                  backgroundColor: colors.input,
+                  borderColor: colors.border,
+                  borderRadius: colors.radius - 4,
+                  fontFamily: "Cairo_400Regular",
+                },
+              ]}
+              value={muhtasebCode}
+              onChangeText={(v) => setMuhtasebCode(normalizeMuhtasebCode(v))}
+              keyboardType="number-pad"
+              placeholder="مثال: 1354"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="right"
+            />
+          </View>
 
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium" }]}>

@@ -1,0 +1,16 @@
+{
+  "name": "shamstex-muhtaseb-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bridge between the Shams Tex app (Firebase) and the local Al-Muhtaseb accounting API",
+  "main": "src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node src/index.js --test",
+    "test": "node --test test/mapping.test.js test/muhtaseb.test.js test/sync.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.5.0"
+  }
+}

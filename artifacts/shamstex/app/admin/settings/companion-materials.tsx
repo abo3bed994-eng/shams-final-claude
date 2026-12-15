@@ -3,6 +3,7 @@ import { Alert, Pressable, Text, View } from "react-native";
 import Icon from "@/components/Icon";
 import GoldButton from "@/components/GoldButton";
 import { useAdminGuard } from "@/hooks/useAdminGuard";
+import { normalizeMuhtasebCode } from "@/lib/muhtaseb";
 import { useApp, CompanionMaterial, ProductUnit } from "@/context/AppContext";
 import { Card, Field, SettingsScreen, useSettingsDraft, styles } from "./_shared";
 
@@ -24,6 +25,7 @@ export default function CompanionMaterialsSettings() {
   const [wholesalePrice, setWholesalePrice] = useState("");
   const [maxPercentageValue, setMaxPercentageValue] = useState("100");
   const [unit, setUnit] = useState<ProductUnit>("meter");
+  const [code, setCode] = useState("");
 
   const materials = draft.companionMaterials ?? [];
   const addMaterial = () => {
@@ -42,12 +44,14 @@ export default function CompanionMaterialsSettings() {
       maxPercentage: maxPercentage(maxPercentageValue),
       colors: draft.globalColors,
       inStock: true,
+      ...(code.trim() ? { muhtasebCode: code.trim() } : {}),
     };
     setDraft((current) => ({ ...current, companionMaterials: [ ...(current.companionMaterials ?? []), material ] }));
     setName("");
     setRetailPrice("");
     setWholesalePrice("");
     setMaxPercentageValue("100");
+    setCode("");
   };
 
   const updateMaterial = (id: string, patch: Partial<CompanionMaterial>) => {
@@ -80,6 +84,7 @@ export default function CompanionMaterialsSettings() {
           اربطها بالمنتج لاحقاً، وسيتم اختيار لونها تلقائياً حسب لون الخامة الأساسية وإدخال النسبة فقط عند الطلب.
         </Text>
         <Field label="اسم الخامة" value={name} onChange={setName} placeholder="مثال: بطانة أو خيط" />
+        <Field label="كود الخامة في المحتسب (بدون كود اللون)" value={code} onChange={(v) => setCode(normalizeMuhtasebCode(v))} keyboardType="number-pad" placeholder="مثال: 1354" />
         <View style={styles.statsRow}>
           <View style={{ flex: 1 }}>
             <Field label="سعر الجملة" value={wholesalePrice} onChange={setWholesalePrice} keyboardType="decimal-pad" />
@@ -138,6 +143,16 @@ export default function CompanionMaterialsSettings() {
               </Pressable>
             </View>
             <Field label="اسم الخامة" value={material.name} onChange={(value) => updateMaterial(material.id, { name: value })} />
+            <Field
+              label="كود الخامة في المحتسب (بدون كود اللون)"
+              value={material.muhtasebCode ?? ""}
+              onChange={(value) => {
+                const next = normalizeMuhtasebCode(value);
+                updateMaterial(material.id, { muhtasebCode: next || undefined });
+              }}
+              keyboardType="number-pad"
+              placeholder="مثال: 1354"
+            />
             <View style={styles.statsRow}>
               <View style={{ flex: 1 }}>
                 <Field label="سعر الجملة" value={String(material.wholesalePrice)} onChange={(value) => updateMaterial(material.id, { wholesalePrice: price(value) })} keyboardType="decimal-pad" />

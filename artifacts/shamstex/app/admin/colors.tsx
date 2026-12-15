@@ -24,6 +24,7 @@ import { useApp, ColorOption } from "@/context/AppContext";
 import GoldHeader from "@/components/GoldHeader";
 import GoldButton from "@/components/GoldButton";
 import { useAdminGuard } from "@/hooks/useAdminGuard";
+import { normalizeMuhtasebCode } from "@/lib/muhtaseb";
 
 export default function AdminColorsScreen() {
   useAdminGuard("manage_settings");
@@ -38,6 +39,7 @@ export default function AdminColorsScreen() {
   );
   const [newName, setNewName] = useState("");
   const [newHex, setNewHex] = useState("#");
+  const [newCode, setNewCode] = useState("");
   const [saving, setSaving] = useState(false);
   // Mount the draggable list after the screen transition finishes so the page
   // opens immediately.
@@ -60,9 +62,15 @@ export default function AdminColorsScreen() {
       Alert.alert("تنبيه", "هذا الاسم موجود بالفعل");
       return;
     }
-    setColorList((prev) => [{ id: `color-${Date.now()}`, name: trimmedName, hex: trimmedHex, quantity: 50 }, ...prev]);
+    const code = newCode.trim();
+    if (code && colorList.some((c) => (c.code ?? "") === code)) {
+      Alert.alert("تنبيه", "كود المحتسب هذا مستخدم للون آخر");
+      return;
+    }
+    setColorList((prev) => [{ id: `color-${Date.now()}`, name: trimmedName, hex: trimmedHex, quantity: 50, ...(code ? { code } : {}) }, ...prev]);
     setNewName("");
     setNewHex("#");
+    setNewCode("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
@@ -94,8 +102,25 @@ export default function AdminColorsScreen() {
     );
   }, []);
 
+  const handleUpdateCode = useCallback((id: string, code: string) => {
+    setColorList((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, code } : c))
+    );
+  }, []);
+
   const handleSave = async () => {
-    const normalized = colorList.map((color) => ({ ...color, name: color.name.trim() }));
+    const normalized = colorList.map((color) => {
+      const next: ColorOption = { ...color, name: color.name.trim() };
+      const code = (color.code ?? "").trim();
+      if (code) next.code = code;
+      else delete next.code;
+      return next;
+    });
+    const codes = normalized.map((color) => color.code).filter((code): code is string => !!code);
+    if (codes.length !== new Set(codes).size) {
+      Alert.alert("تنبيه", "يوجد كود محتسب مكرر لأكثر من لون");
+      return;
+    }
     const names = normalized.map((color) => color.name.toLocaleLowerCase()).filter(Boolean);
     if (names.length !== new Set(names).size || normalized.some((color) => !color.name)) {
       Alert.alert("تنبيه", "يجب أن تكون أسماء الألوان موجودة وغير مكررة");
@@ -163,6 +188,21 @@ export default function AdminColorsScreen() {
                   placeholder="#RRGGBB"
                   placeholderTextColor={colors.mutedForeground}
                 />
+                <AppTextInput
+                  style={[styles.codeSmall, {
+                    color: colors.foreground,
+                    backgroundColor: colors.input,
+                    borderColor: colors.border,
+                    fontFamily: "Cairo_400Regular",
+                  }]}
+                  value={color.code ?? ""}
+                  onChangeText={(v) => handleUpdateCode(color.id!, normalizeMuhtasebCode(v))}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  textAlign="center"
+                  placeholder="كود"
+                  placeholderTextColor={colors.mutedForeground}
+                />
               </View>
             </View>
 
@@ -185,7 +225,7 @@ export default function AdminColorsScreen() {
         </ScaleDecorator>
       );
     },
-    [colors, handleDelete, handleUpdateHex, handleUpdateName]
+    [colors, handleDelete, handleUpdateHex, handleUpdateName, handleUpdateCode]
   );
 
   return (
@@ -230,6 +270,16 @@ export default function AdminColorsScreen() {
               </Text>
               <View style={styles.hexRow}>
                 <View style={[styles.colorPreview, { backgroundColor: newHex.match(/^#[0-9A-Fa-f]{6}$/) ? newHex : "#444" }]} />
+                <AppTextInput
+                  style={[styles.hexInput, { flex: 1, color: colors.foreground, backgroundColor: colors.input, borderColor: colors.border, fontFamily: "Cairo_400Regular" }]}
+                  value={newCode}
+                  onChangeText={(v) => setNewCode(normalizeMuhtasebCode(v))}
+                  placeholder="كود المحتسب"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  textAlign="center"
+                />
                 <AppTextInput
                   style={[styles.hexInput, { flex: 1, color: colors.foreground, backgroundColor: colors.input, borderColor: colors.border, fontFamily: "Cairo_400Regular" }]}
                   value={newHex}
@@ -295,6 +345,7 @@ const styles = StyleSheet.create({
   hexEditRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   colorSwatchSm: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: "#444" },
   hexSmall: { flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12 },
+  codeSmall: { width: 64, borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 7, fontSize: 12 },
   bigSwatch: { width: 46, height: 46, borderRadius: 10, borderWidth: 1 },
   dragHandle: {
     width: 32,

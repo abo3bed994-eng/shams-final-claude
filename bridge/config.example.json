@@ -1,0 +1,44 @@
+{
+  "_ملاحظة": "انسخ هذا الملف باسم config.json وعبّئ القيم. الحقول التي تبدأ بـ _ للشرح فقط.",
+
+  "_dryRun": "true = تجربة: يقرأ المخزون ويكتب في السجل ما كان سيرسله، بدون إرسال أي طلبية للمحتسب. غيّرها إلى false بعد التأكد.",
+  "dryRun": true,
+
+  "muhtaseb": {
+    "baseUrl": "http://127.0.0.1:5000",
+    "_username": "اسم المستخدم وكلمة المرور من جدول UsersExcel في قاعدة Moh_DB",
+    "username": "",
+    "password": "",
+    "_databaseName": "اسم قاعدة بيانات السنة الحالية كما في config.json تبع المحتسب",
+    "databaseName": "ACC_DB_2026_18173_1__U1794396513",
+    "_storageId": "مستودع البيع: الرئيسي = 1",
+    "storageId": 1,
+    "_accountId": "رقم حساب «عملاء التطبيق» في المحتسب",
+    "accountId": 0,
+    "_userId": "رقم المستخدم الذي تُسجل باسمه الطلبيات في المحتسب",
+    "userId": 0,
+    "currencyId": 1,
+    "currencyRate": 1,
+    "branchGuid": "11111111-1111-1111-1111-111111111111",
+    "_units": "رقم وحدة الكيلو ووحدة المتر في المحتسب (ID_UNIT) ومعامل التحويل (EQUAL_UNIT)",
+    "units": {
+      "kilo": { "id": 0, "equal": 1 },
+      "meter": { "id": 0, "equal": 1 }
+    }
+  },
+
+  "firebase": {
+    "serviceAccountFile": "serviceAccount.json"
+  },
+
+  "stock": {
+    "intervalSeconds": 60,
+    "_reserveStatuses": "حالات الطلب التي تُحجز كميتها من المتاح",
+    "reserveStatuses": ["scheduled", "pending", "received", "preparing", "ready", "ready_to_ship"]
+  },
+
+  "orders": {
+    "_startFrom": "اتركه فارغاً: تُرسل فقط الطلبات الجديدة بعد أول تشغيل",
+    "startFrom": ""
+  }
+}
