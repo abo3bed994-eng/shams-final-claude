@@ -210,6 +210,14 @@ class SyncEngine {
     this.muhtasebOk = true;
     this.lastStockAt = this.now();
     await this.writeStock(catalog);
+    // The app only trusts stock while this marker is fresh (< 15 minutes), so
+    // a stopped bridge or a stopped Al-Muhtaseb never blocks customers.
+    if (this.store.setStockMeta) {
+      await this.store.setStockMeta({
+        enabled: this.cfg.stock.showInApp !== false,
+        lastStockSyncAt: new Date(this.lastStockAt).toISOString(),
+      });
+    }
   }
 
   // Writes stock docs whose numbers changed. Also called after order changes

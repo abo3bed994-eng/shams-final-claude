@@ -317,6 +317,23 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ============ «المحتسب» bridge ============
+    // Written only by the shop-computer bridge (Admin SDK bypasses rules).
+    // Stock per material code is read by the app to show «باقي X كيلو».
+    match /muhtaseb_stock/{code} {
+      allow read: if true;
+      allow write: if false;
+    }
+    // Per-order send state and bridge health: staff only.
+    match /muhtaseb_sync/{orderId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+    match /muhtaseb_status/{docId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     // Default: deny everything else
     match /{document=**} {
       allow read, write: if false;

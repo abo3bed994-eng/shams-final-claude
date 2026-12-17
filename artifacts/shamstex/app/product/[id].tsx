@@ -31,6 +31,7 @@ import { sortColorsByGlobal } from "@/lib/colorUtils";
 import { discountPercent, displayPriceFor, isOnOffer } from "@/lib/pricing";
 import { metersPerKg } from "@/lib/fabric";
 import { useCartPulse } from "@/hooks/useCartPulse";
+import { useMuhtasebStock, productColorCode, colorStockState, stockProblems, stockProblemsText, orderHold } from "@/lib/stock";
 import GoldButton from "@/components/GoldButton";
 import GoldHeader from "@/components/GoldHeader";
 import { KeyboardAwareScroll } from "@/components/KeyboardAware";
@@ -313,8 +314,10 @@ export default function ProductDetailScreen() {
   const {
     products, user, cart, addToCart, showToast, effectivePriceMode, favorites, toggleFavorite, settings,
     restockAlerts, toggleRestockAlert, setProductColorAvailability, registeredCustomers,
-    updateProductOne,
+    updateProductOne, editingOrderId, orders,
   } = useApp();
+  // Live stock from «المحتسب» (no limits unless the shop bridge is running).
+  const muhtasebStock = useMuhtasebStock();
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartPulse = useCartPulse(cartCount);
 
@@ -530,6 +533,17 @@ export default function ProductDetailScreen() {
 
   const isStaff = user?.role === "admin" || user?.role === "employee" || user?.role === "supervisor";
 
+  // Blocks adding more than «المحتسب» has (counting what is already in the
+  // cart). While editing an order, what that order already holds counts as
+  // available again.
+  const exceedsStock = (items: CartItem[]): boolean => {
+    const editing = editingOrderId ? orders.find((o) => o.id === editingOrderId) : undefined;
+    const problems = stockProblems([...cart, ...items], products, settings, muhtasebStock, orderHold(editing, products, settings));
+    if (problems.length === 0) return false;
+    Alert.alert("الكمية غير متوفرة", `${stockProblemsText(problems)}\n\nيرجى تقليل الكمية.`);
+    return true;
+  };
+
   const completeAddToCart = () => {
     if (isStaff) {
       Alert.alert("للعرض فقط", "أعضاء فريق العمل يمكنهم عرض المنتجات فقط ولا يمكنهم الطلب.");
@@ -565,6 +579,7 @@ export default function ProductDetailScreen() {
           companions: buildCompanions(colorName, "pieces", qty * (product.unit === "meter" ? 100 : 20)),
         };
       });
+      if (exceedsStock(items)) return;
       items.forEach(addToCart);
     } else {
       if (weightColorCount === 0 || totalWeight === 0) {
@@ -596,6 +611,7 @@ export default function ProductDetailScreen() {
             companions: buildCompanions(colorName, "weight", w),
           };
         });
+      if (exceedsStock(items)) return;
       items.forEach(addToCart);
     }
 
@@ -910,7 +926,7 @@ export default function ProductDetailScreen() {
     ]);
   };
 
-  const renderUnavailableRow = (color: ColorOption, isLast: boolean) => {
+  const renderUnavailableRow = (color: ColorOption, isLast: boolean, stockOut = false) => {
     const subscribed = restockAlerts.includes(restockKey(product.id, color.name));
     const waiting = restockWaiting[color.name] ?? 0;
     return (
@@ -948,7 +964,7 @@ export default function ProductDetailScreen() {
                 </Text>
               </Pressable>
             ) : null
-          ) : !isStaff ? (
+          ) : !isStaff && !stockOut ? (
             <Pressable
               onPress={() => onNotifyPress(color.name)}
               hitSlop={6}
@@ -990,6 +1006,30 @@ export default function ProductDetailScreen() {
             />
           </Pressable>
         </View>
+      </View>
+    );
+  };
+
+  const stockStateOf = (colorName: string) =>
+    colorStockState(muhtasebStock, productColorCode(product, settings, colorName));
+
+  const renderColorName = (color: ColorOption) => {
+    const st = stockStateOf(color.name);
+    const unit = product.unit === "meter" ? "متر" : "كيلو";
+    const line =
+      st.kind === "low" ? `باقي ${st.left} ${unit} فقط`
+      : st.kind === "out" ? "نفد المخزون"
+      : null;
+    return (
+      <View style={{ flex: 1, flexShrink: 1 }}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.colorName, { color: colors.foreground, fontFamily: "Cairo_500Medium", flex: 0 }]}>
+          {color.name}
+        </Text>
+        {line ? (
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: st.kind === "out" ? colors.destructive : colors.gold, fontFamily: "Cairo_500Medium", fontSize: 11, textAlign: "right" }}>
+            {line}
+          </Text>
+        ) : null}
       </View>
     );
   };
@@ -1037,6 +1077,10 @@ export default function ProductDetailScreen() {
               return renderUnavailableRow(color, isLast);
             }
 
+            if (!canEditProducts && stockStateOf(color.name).kind === "out") {
+              return renderUnavailableRow(color, isLast, true);
+            }
+
             if (orderType === "weight") {
               const w = colorWeights[color.name] ?? 0;
               return (
@@ -1082,9 +1126,7 @@ export default function ProductDetailScreen() {
                     />
                   </View>
                   <View style={styles.colorRowRight}>
-                    <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.colorName, { color: colors.foreground, fontFamily: "Cairo_500Medium" }]}>
-                      {color.name}
-                    </Text>
+                    {renderColorName(color)}
                      {companionMaterials.length > 0 && (
                        <Pressable
                          onPress={() => openCompanionEditor(color.name)}
@@ -1159,9 +1201,7 @@ export default function ProductDetailScreen() {
                   ) : null}
                 </View>
                 <View style={styles.colorRowRight}>
-                  <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.colorName, { color: colors.foreground, fontFamily: "Cairo_500Medium" }]}>
-                    {color.name}
-                  </Text>
+                  {renderColorName(color)}
                   {companionMaterials.length > 0 && (
                     <Pressable
                       onPress={() => openCompanionEditor(color.name)}

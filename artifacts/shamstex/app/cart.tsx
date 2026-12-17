@@ -28,6 +28,7 @@ import CityPicker from "@/components/CityPicker";
 import { isWithinWorkingHours, nextWorkingTime, formatNextOpenTime } from "@/lib/workingHours";
 import { finalizeEditedItem, computeItemsTotal } from "@/lib/editOrder";
 import { companionAmount, companionLineTotal, companionTotal, withRecalculatedCompanions } from "@/lib/companion";
+import { useMuhtasebStock, stockProblems, stockProblemsText, orderHold } from "@/lib/stock";
 
 const ALL_PAYMENT_METHODS: { key: PaymentMethod; short: string; desc: string }[] = [
   { key: "cash", short: "كاش", desc: "الدفع عند استلام البضاعة" },
@@ -131,6 +132,8 @@ export default function CartScreen() {
       setSavingAddress(false);
     }
   };
+  // Live stock from «المحتسب» (no limits unless the shop bridge is running).
+  const muhtasebStock = useMuhtasebStock();
   const params = useLocalSearchParams<{ editOrderId?: string }>();
   const paramEditId = params.editOrderId;
   const editOrderId = paramEditId || editingOrderId;
@@ -423,6 +426,17 @@ export default function CartScreen() {
       if (unavailableItems.length > 0) {
         const names = unavailableItems.map((i) => `${i.productName} — ${i.colorName}`).join("\n");
         Alert.alert("لون غير متوفر حالياً", `يرجى حذف هذه الألوان من السلة لإتمام الطلب:\n\n${names}`);
+        return;
+      }
+    }
+
+    // Never order more than «المحتسب» has. When editing, what this order
+    // already holds counts as available again.
+    {
+      const editing = editOrderId ? orders.find((o) => o.id === editOrderId) : undefined;
+      const problems = stockProblems(cart, products, settings, muhtasebStock, orderHold(editing, products, settings));
+      if (problems.length > 0) {
+        Alert.alert("الكمية غير متوفرة", `${stockProblemsText(problems)}\n\nيرجى تقليل الكمية أو حذف الصنف لإتمام الطلب.`);
         return;
       }
     }

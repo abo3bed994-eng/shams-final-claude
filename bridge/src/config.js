@@ -25,6 +25,8 @@ const DEFAULTS = {
     intervalSeconds: 60,
     query: "perMaterial",
     concurrency: 3,
+    // false = the app ignores stock (no limits, no «باقي X كيلو»).
+    showInApp: true,
     reserveStatuses: ["scheduled", "pending", "received", "preparing", "ready", "ready_to_ship"],
   },
   orders: {

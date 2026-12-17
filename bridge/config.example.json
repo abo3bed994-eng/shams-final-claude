@@ -33,6 +33,8 @@
 
   "stock": {
     "intervalSeconds": 60,
+    "_showInApp": "true = التطبيق يعرض «باقي X كيلو» ويمنع طلب أكثر من المتوفر. false = التطبيق يتجاهل المخزون",
+    "showInApp": true,
     "_reserveStatuses": "حالات الطلب التي تُحجز كميتها من المتاح",
     "reserveStatuses": ["scheduled", "pending", "received", "preparing", "ready", "ready_to_ship"]
   },

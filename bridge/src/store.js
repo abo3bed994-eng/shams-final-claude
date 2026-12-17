@@ -8,6 +8,7 @@
 class FirestoreStore {
   constructor(db) { this.db = db; }
   async setSync(id, data) { await this.db.collection("muhtaseb_sync").doc(id).set(clean(data)); }
+  async setStockMeta(data) { await this.db.collection("muhtaseb_stock").doc("_meta").set(clean(data)); }
   async setStock(code, data) { await this.db.collection("muhtaseb_stock").doc(code).set(clean(data)); }
   async setStatus(data) { await this.db.collection("muhtaseb_status").doc("bridge").set(clean(data), { merge: true }); }
   async getStatus() { const s = await this.db.collection("muhtaseb_status").doc("bridge").get(); return s.exists ? s.data() : null; }

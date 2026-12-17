@@ -11,6 +11,7 @@ class MemStore {
   constructor() { this.syncs = new Map(); this.stock = new Map(); this.stockWrites = 0; }
   async setSync(id, d) { this.syncs.set(id, d); }
   async setStock(c, d) { this.stock.set(c, d); this.stockWrites++; }
+  async setStockMeta(d) { this.meta = d; }
   async setStatus() {}
 }
 
@@ -174,6 +175,8 @@ test("stock: available = stock - reserved, rewrites only on change", async () =>
     engine.orders.delete("a");
     await engine.writeStock();
     assert.equal(store.stock.get("1354002").availableKg, 100);
+    assert.equal(store.meta.enabled, true);
+    assert.ok(store.meta.lastStockSyncAt);
     const st = engine.status();
     assert.equal(st.muhtasebOk, true);
     assert.ok(st.missingInMuhtaseb.some((x) => x.startsWith("900001")));
