@@ -1813,28 +1813,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateRegisteredCustomer]
   );
 
-  // Customer side: drop alerts for colours that are available again, so the
-  // same alert is never sent twice. Only runs against real (non-sample) data
-  // and only removes keys whose product AND colour are found and available.
-  useEffect(() => {
-    const u = userRef.current;
-    if (!u || (u.role !== "customer" && u.role !== "merchant")) return;
-    const keys = u.restockAlerts ?? [];
-    if (keys.length === 0 || products === SAMPLE_PRODUCTS || products.length === 0) return;
-    const next = keys.filter((key) => {
-      const sep = key.indexOf("::");
-      if (sep <= 0) return true;
-      const pid = key.slice(0, sep);
-      const cname = key.slice(sep + 2);
-      const prod = products.find((p) => p.id === pid);
-      const col = prod?.colors?.find((c) => c.name === cname);
-      if (!prod || !col) return true;
-      return col.available === false;
-    });
-    if (next.length !== keys.length) {
-      updateRegisteredCustomer({ ...u, restockAlerts: next });
-    }
-  }, [products, user?.restockAlerts, updateRegisteredCustomer]);
+  // Alerts are removed by the server when it sends the notification (Cloud
+  // Functions restockOnProductChange / restockOnStockChange). The app no
+  // longer removes them itself: doing so while the app is open could delete
+  // an alert before the server had a chance to send it.
 
   const deleteRegisteredCustomer = useCallback((phone: string) => {
     setRegisteredCustomersState((prev) => {
@@ -1889,8 +1871,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Staff: flip one colour between available / unavailable from the product
-  // page. When it becomes available again every customer who asked to be
-  // notified gets an in-app notification + push. Returns how many were notified.
+  // page. When it becomes available again the server notifies every customer
+  // who asked (in-app notification + push). Returns how many are waiting.
   const setProductColorAvailability = useCallback(
     async (productId: string, colorName: string, available: boolean): Promise<number> => {
       const target = productsRef.current.find((p) => p.id === productId);
@@ -1920,29 +1902,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         seen.add(canon);
         return true;
       });
-      if (recipients.length === 0) return 0;
-
-      const title = "توفر اللون الذي طلبته";
-      const body = `اللون ${colorName} من ${target.name} أصبح متوفراً الآن، يمكنك طلبه من التطبيق`;
-      const nowIso = new Date().toISOString();
-      const stamp = Date.now();
-      recipients.forEach((r, i) => {
-        const phone = migrateLocalToE164(r.phone);
-        const notif: Notification = {
-          id: `restock_${productId}_${stamp}_${i}`,
-          title,
-          body,
-          createdAt: nowIso,
-          read: false,
-          targetUserId: r.id,
-          targetUserPhone: phone,
-          sourceUserId: "system",
-        };
-        FS.saveNotification(notif).catch(() => {});
-        if (phone) {
-          notifyUserByPhone(phone, title, body, { type: "restock", productId }).catch(() => {});
-        }
-      });
+      // The notification itself is sent by the server (Cloud Function
+      // restockOnProductChange), once per customer, and only when the colour
+      // is really orderable (Al-Muhtaseb stock above the reserve too).
       return recipients.length;
     },
     [updateProductOne]

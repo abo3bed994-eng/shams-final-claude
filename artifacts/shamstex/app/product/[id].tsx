@@ -912,7 +912,9 @@ export default function ProductDetailScreen() {
               isAvailable
                 ? `${color.name}: غير متوفر`
                 : notified > 0
-                ? `${color.name}: متوفر — تم إشعار ${notified} عميل`
+                ? stockStateOf(color.name).kind === "out"
+                  ? `${color.name}: متوفر — المخزون نافد، سيصل الإشعار لـ ${notified} عميل عند توفره`
+                  : `${color.name}: متوفر — سيصل الإشعار لـ ${notified} عميل`
                 : `${color.name}: متوفر`
             );
           } catch {
@@ -964,7 +966,7 @@ export default function ProductDetailScreen() {
                 </Text>
               </Pressable>
             ) : null
-          ) : !isStaff && !stockOut ? (
+          ) : !isStaff ? (
             <Pressable
               onPress={() => onNotifyPress(color.name)}
               hitSlop={6}
@@ -1029,6 +1031,23 @@ export default function ProductDetailScreen() {
           <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: st.kind === "out" ? colors.destructive : colors.gold, fontFamily: "Cairo_500Medium", fontSize: 11, textAlign: "right" }}>
             {line}
           </Text>
+        ) : null}
+        {st.kind === "out" && canEditProducts && (restockWaiting[color.name] ?? 0) > 0 ? (
+          <Pressable
+            onPress={() => setWaitingListColor(color.name)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`عرض المنتظرين للون ${color.name}`}
+            style={({ pressed }) => [
+              styles.waitingBadge,
+              { alignSelf: "flex-end", marginTop: 2, backgroundColor: colors.gold + "18", borderColor: colors.gold + "44", opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Icon name="bell" size={12} color={colors.gold} />
+            <Text style={{ color: colors.gold, fontFamily: "Cairo_700Bold", fontSize: 11 }}>
+              {restockWaiting[color.name]} بانتظاره
+            </Text>
+          </Pressable>
         ) : null}
       </View>
     );
