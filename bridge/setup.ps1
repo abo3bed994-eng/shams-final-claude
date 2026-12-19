@@ -36,17 +36,17 @@ Get-ChildItem $srcBridge | Where-Object { $_.Name -notin @('config.json', 'servi
   Copy-Item $_.FullName -Destination $dest -Recurse -Force
 }
 
-Write-Host '2/3 Downloading Node.js 22 (portable)...'
+Write-Host '2/3 Downloading Node.js 24 (portable)...'
 $nodeExe = Join-Path $dest 'node\node.exe'
 $needNode = $true
-if (Test-Path $nodeExe) { $v = & $nodeExe -v; if ($v -like 'v22.*') { $needNode = $false } }
+if (Test-Path $nodeExe) { $v = & $nodeExe -v; if ($v -like 'v24.*') { $needNode = $false } }
 if ($needNode) {
-  $sums = (Invoke-WebRequest 'https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt' -UseBasicParsing).Content
-  $line = ($sums -split "`n") | Where-Object { $_ -match 'node-v22\.[0-9.]+-win-x64\.zip$' } | Select-Object -First 1
+  $sums = (Invoke-WebRequest 'https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt' -UseBasicParsing).Content
+  $line = ($sums -split "`n") | Where-Object { $_ -match 'node-v24\.[0-9.]+-win-x64\.zip$' } | Select-Object -First 1
   $parts = $line.Trim() -split '\s+'
   $hash = $parts[0]; $name = $parts[1]
   $nodeZip = Join-Path $tmp $name
-  Invoke-WebRequest "https://nodejs.org/dist/latest-v22.x/$name" -OutFile $nodeZip -UseBasicParsing
+  Invoke-WebRequest "https://nodejs.org/dist/latest-v24.x/$name" -OutFile $nodeZip -UseBasicParsing
   if ((Get-FileHash $nodeZip -Algorithm SHA256).Hash.ToLower() -ne $hash.ToLower()) { throw 'Node.js download checksum mismatch' }
   Expand-Archive $nodeZip -DestinationPath $tmp -Force
   if (Test-Path (Join-Path $dest 'node')) { Remove-Item (Join-Path $dest 'node') -Recurse -Force }
@@ -55,6 +55,10 @@ if ($needNode) {
 
 Write-Host '3/3 Installing libraries...'
 Push-Location $dest
+# Some libraries run 'node' while installing: put the bundled Node.js first on PATH.
+$env:Path = (Join-Path $dest 'node') + ';' + $env:Path
+# Remove leftovers of a failed earlier install.
+if (Test-Path (Join-Path $dest 'node_modules')) { cmd /c rmdir /s /q (Join-Path $dest 'node_modules') }
 & $nodeExe (Join-Path $dest 'node\node_modules\npm\bin\npm-cli.js') ci --omit=dev --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'npm install failed' }
 Pop-Location
