@@ -64,7 +64,7 @@ export default function AdminColorsScreen() {
     }
     const code = newCode.trim();
     if (code && colorList.some((c) => (c.code ?? "") === code)) {
-      Alert.alert("تنبيه", "كود المحتسب هذا مستخدم للون آخر");
+      Alert.alert("تنبيه", "كود اللون هذا مستخدم للون آخر");
       return;
     }
     setColorList((prev) => [{ id: `color-${Date.now()}`, name: trimmedName, hex: trimmedHex, quantity: 50, ...(code ? { code } : {}) }, ...prev]);
@@ -118,7 +118,7 @@ export default function AdminColorsScreen() {
     });
     const codes = normalized.map((color) => color.code).filter((code): code is string => !!code);
     if (codes.length !== new Set(codes).size) {
-      Alert.alert("تنبيه", "يوجد كود محتسب مكرر لأكثر من لون");
+      Alert.alert("تنبيه", "يوجد كود لون مكرر لأكثر من لون");
       return;
     }
     const names = normalized.map((color) => color.name.toLocaleLowerCase()).filter(Boolean);
@@ -200,7 +200,7 @@ export default function AdminColorsScreen() {
                   keyboardType="number-pad"
                   maxLength={6}
                   textAlign="center"
-                  placeholder="كود"
+                  placeholder="كود اللون"
                   placeholderTextColor={colors.mutedForeground}
                 />
               </View>
@@ -274,7 +274,7 @@ export default function AdminColorsScreen() {
                   style={[styles.hexInput, { flex: 1, color: colors.foreground, backgroundColor: colors.input, borderColor: colors.border, fontFamily: "Cairo_400Regular" }]}
                   value={newCode}
                   onChangeText={(v) => setNewCode(normalizeMuhtasebCode(v))}
-                  placeholder="كود المحتسب"
+                  placeholder="كود اللون"
                   placeholderTextColor={colors.mutedForeground}
                   keyboardType="number-pad"
                   maxLength={6}
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
   hexEditRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   colorSwatchSm: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: "#444" },
   hexSmall: { flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12 },
-  codeSmall: { width: 64, borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 7, fontSize: 12 },
+  codeSmall: { width: 78, borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 7, fontSize: 12 },
   bigSwatch: { width: 46, height: 46, borderRadius: 10, borderWidth: 1 },
   dragHandle: {
     width: 32,

@@ -1211,10 +1211,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const presenceUserId = user.id;
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    // «آخر ظهور» on the user's own customer doc: written when the app opens
+    // and then at most once every 15 minutes while it is in use (not every
+    // 30s heartbeat), so staff lists are not re-synced all the time.
+    let lastSeenTouchedAt = 0;
+    const touchLastSeen = (phone: string) => {
+      const now = Date.now();
+      if (now - lastSeenTouchedAt < 15 * 60_000) return;
+      lastSeenTouchedAt = now;
+      FS.touchLastSeen(phone).catch(() => {
+        // Auth session not restored yet / offline: allow the next beat to retry.
+        lastSeenTouchedAt = 0;
+      });
+    };
     const beat = () => {
       if (cancelled) return;
       const currentUser = presenceUserRef.current;
       if (!currentUser || currentUser.id !== presenceUserId) return;
+      if (currentUser.phone) touchLastSeen(currentUser.phone);
       FS.setPresence(presenceUserId, { name: currentUser.name || "", role: currentUser.role, phone: currentUser.phone || "" }).catch((error: any) => {
         if (__DEV__) {
           console.warn("[Presence heartbeat]", error?.code || error?.message || String(error));
@@ -2955,7 +2969,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const ewalletPct = settings.payment?.ewalletFeePercent ?? 1;
         const fee = o.paymentMethod === "ewallet" ? Math.ceil(normalizedTotal * ewalletPct / 100) : 0;
         const currentRole = userRef.current?.role;
-        const stageStaffEdit = staffEdit && (currentRole === "admin" || currentRole === "supervisor" || currentRole === "employee");
+        const stageStaffRole = currentRole === "admin" || currentRole === "supervisor" || currentRole === "employee";
+        const stageStaffEdit = staffEdit && stageStaffRole;
         if (stageStaffEdit) {
           return {
             ...o,
@@ -2983,8 +2998,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...(fulfillment?.branchName !== undefined ? { branchName: fulfillment.branchName } : {}),
           editable: false,
           editableExpiresAt: undefined,
-          edited: true,
-          editedAt: new Date().toISOString(),
+          // «تم تعديل الطلب من قبل العميل» only when the CUSTOMER saved this
+          // edit (their own change, or confirming the staff's changes after
+          // being asked). A direct staff save — e.g. everything available and
+          // only the real weights corrected — keeps the order's previous flag.
+          ...(stageStaffRole
+            ? {}
+            : { edited: true, editedAt: new Date().toISOString() }),
         };
       });
       const updatedOrder = updated.find((o) => o.id === orderId);

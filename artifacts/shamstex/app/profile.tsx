@@ -96,6 +96,7 @@ export default function ProfileScreen() {
     { label: t("sendNotification"), icon: "bell", route: "/admin/notifications", permission: "send_notifications" },
     { label: t("featuredProducts"), icon: "star", route: "/admin/featured", permission: "edit_products" },
     { label: t("colorPalette"), icon: "droplet", route: "/admin/colors", permission: null },
+    { label: "الأكواد", icon: "tag", route: "/admin/codes", permission: "edit_products" },
     { label: t("appSettings"), icon: "settings", route: "/admin/settings", permission: null },
   ];
 
@@ -104,6 +105,9 @@ export default function ProfileScreen() {
     : allAdminLinks.filter((link) => {
         if (link.route === "/admin/settings") {
           return (user.permissions ?? []).includes("manage_settings");
+        }
+        if (link.route === "/admin/codes") {
+          return user.role === "supervisor" && (user.permissions ?? []).includes("edit_products");
         }
         if (!link.permission) return user.role === "supervisor";
         return (user.permissions ?? []).includes(link.permission as any);

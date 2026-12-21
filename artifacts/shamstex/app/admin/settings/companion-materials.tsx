@@ -84,7 +84,7 @@ export default function CompanionMaterialsSettings() {
           اربطها بالمنتج لاحقاً، وسيتم اختيار لونها تلقائياً حسب لون الخامة الأساسية وإدخال النسبة فقط عند الطلب.
         </Text>
         <Field label="اسم الخامة" value={name} onChange={setName} placeholder="مثال: بطانة أو خيط" />
-        <Field label="كود الخامة في المحتسب (بدون كود اللون)" value={code} onChange={(v) => setCode(normalizeMuhtasebCode(v))} keyboardType="number-pad" placeholder="مثال: 1354" />
+        <Field label="كود الخامة" value={code} onChange={(v) => setCode(normalizeMuhtasebCode(v))} keyboardType="number-pad" placeholder="مثال: 1354" />
         <View style={styles.statsRow}>
           <View style={{ flex: 1 }}>
             <Field label="سعر الجملة" value={wholesalePrice} onChange={setWholesalePrice} keyboardType="decimal-pad" />
@@ -144,7 +144,7 @@ export default function CompanionMaterialsSettings() {
             </View>
             <Field label="اسم الخامة" value={material.name} onChange={(value) => updateMaterial(material.id, { name: value })} />
             <Field
-              label="كود الخامة في المحتسب (بدون كود اللون)"
+              label="كود الخامة"
               value={material.muhtasebCode ?? ""}
               onChange={(value) => {
                 const next = normalizeMuhtasebCode(value);

@@ -17,6 +17,7 @@ const ITEMS: { key: string; title: string; icon: string; route: string }[] = [
   { key: "categories", title: "فئات المنتجات والفئات الفرعية", icon: "grid", route: "/admin/settings/categories" },
   { key: "yarns", title: "أنواع الفتلة", icon: "layers", route: "/admin/settings/yarns" },
   { key: "companions", title: "الخامات المرافقة", icon: "link", route: "/admin/settings/companion-materials" },
+  { key: "codes", title: "الأكواد (أكواد المحتسب للخامات والألوان)", icon: "tag", route: "/admin/codes" },
   { key: "hours", title: "مواعيد العمل", icon: "clock", route: "/admin/settings/hours" },
   { key: "branches", title: "الفروع ووسائل الدفع لكل فرع", icon: "map-pin", route: "/admin/settings/branches" },
   { key: "shipping", title: "شركات الشحن", icon: "truck", route: "/admin/settings/shipping" },

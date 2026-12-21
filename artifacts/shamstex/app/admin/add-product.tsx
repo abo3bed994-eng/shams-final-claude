@@ -286,7 +286,7 @@ export default function AddProductScreen() {
 
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: "Cairo_500Medium" }]}>
-              كود الخامة في المحتسب (بدون كود اللون)
+              كود الخامة
             </Text>
             <AppTextInput
               style={[

@@ -245,6 +245,13 @@ service cloud.firestore {
       allow write: if isAdmin()
         || hasPermission('manage_settings')
         || hasPermission('manage_payments');
+      // «الأكواد» screen: a supervisor with edit_products may change ONLY the
+      // colour palette and companion materials (their «المحتسب» codes).
+      allow update: if docId == 'main'
+        && isSupervisor()
+        && hasPermission('edit_products')
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['globalColors', 'companionMaterials']);
     }
 
     // ============ Return Requests ============

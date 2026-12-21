@@ -232,7 +232,7 @@ export default function EditProductScreen() {
           ))}
           <View style={styles.fieldGroup}>
             <Text style={[{ color: colors.mutedForeground, fontSize: 11, textAlign: "right", fontFamily: "Cairo_400Regular" }]}>
-              كود الخامة في المحتسب (بدون كود اللون)
+              كود الخامة
             </Text>
             <AppTextInput
               style={[styles.textInput, { color: colors.foreground, backgroundColor: colors.input, borderColor: colors.border, fontFamily: "Cairo_400Regular" }]}

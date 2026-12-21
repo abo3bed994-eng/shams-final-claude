@@ -105,6 +105,28 @@ export const FS = {
     await setDoc(doc(db, "customers", customer.phone), stripUndefined(withTimestamp));
   },
 
+  // «آخر ظهور»: touch ONLY lastSeenAt on the signed-in user's own customer
+  // doc (doc id = the E.164 phone of the Firebase auth session, which is what
+  // firestore.rules require for a self-update). updateDoc never creates a doc
+  // and leaves role/permissions/vip untouched, so the existing rules accept it.
+  async touchLastSeen(fallbackPhone?: string) {
+    const authPhone = (auth as any)?.currentUser?.phoneNumber as string | undefined;
+    const key = authPhone || (fallbackPhone ? migrateLocalToE164(fallbackPhone) : "");
+    if (!key) throw new Error("last-seen/auth-not-ready");
+    await updateDoc(doc(db, "customers", key), { lastSeenAt: new Date().toISOString() });
+  },
+
+  // Codes page: write ONLY the colour palette and companion materials into
+  // config/main, so nothing else in the settings document can be overwritten
+  // by a stale copy on this device.
+  async saveCodeSettings(patch: { globalColors?: object[]; companionMaterials?: object[] }) {
+    const data: Record<string, any> = {};
+    if (patch.globalColors) data.globalColors = stripUndefined(patch.globalColors);
+    if (patch.companionMaterials) data.companionMaterials = stripUndefined(patch.companionMaterials);
+    if (Object.keys(data).length === 0) return;
+    await updateDoc(doc(db, "config", "main"), data);
+  },
+
   async deleteCustomer(phone: string) {
     await deleteDoc(doc(db, "customers", phone));
   },
