@@ -190,6 +190,7 @@ function RootLayoutNav() {
         <Stack.Screen name="admin/users" options={{ headerShown: false }} />
         <Stack.Screen name="admin/notifications" options={{ headerShown: false }} />
         <Stack.Screen name="admin/codes" options={{ headerShown: false }} />
+        <Stack.Screen name="admin/warehouses" options={{ headerShown: false }} />
         <Stack.Screen name="admin/settings/index" options={{ headerShown: false }} />
         <Stack.Screen name="admin/settings/about" options={{ headerShown: false }} />
         <Stack.Screen name="admin/settings/stats" options={{ headerShown: false }} />

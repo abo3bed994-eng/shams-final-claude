@@ -29,6 +29,15 @@ const DEFAULTS = {
     showInApp: true,
     reserveStatuses: ["scheduled", "pending", "received", "preparing", "ready", "ready_to_ship"],
   },
+  // Full inventory of every warehouse for the admin «المستودعات» screen.
+  inventory: {
+    enabled: true,
+    intervalSeconds: 600,
+    // [] = every warehouse Al-Muhtaseb reports; or e.g. [1, 2, 5].
+    storages: [],
+    // Names shown in the app, e.g. { "1": "الرئيسي", "2": "المخزن الثاني" }.
+    names: { "1": "الرئيسي" },
+  },
   orders: {
     intervalSeconds: 20,
     sendStatuses: ["preparing", "ready", "ready_to_ship", "shipped", "delivered"],

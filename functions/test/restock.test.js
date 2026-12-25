@@ -25,26 +25,40 @@ test("sold out = 15 kg reserve", () => {
   assert.equal(R.isOut(null), false);
 });
 
-test("stock reopened only from sold out", () => {
-  assert.equal(R.stockReopened(doc(10), doc(40)), true);
-  assert.equal(R.stockReopened(doc(10), doc(0, false)), true);
-  assert.equal(R.stockReopened(doc(10), doc(14)), false);
-  assert.equal(R.stockReopened(doc(30), doc(60)), false);
-  assert.equal(R.stockReopened(null, doc(60)), false); // first write by the bridge
-  assert.equal(R.stockReopened(doc(10), null), false); // deleted
-  assert.equal(R.stockReopened(doc(40), doc(40)), false); // bridge restart rewrite
+test("stock reopened only when it becomes orderable", () => {
+  assert.equal(R.stockReopened(doc(10), doc(40), 20), true);
+  assert.equal(R.stockReopened(doc(10), doc(30), 20), false); // 15 left < 20
+  assert.equal(R.stockReopened(doc(10), doc(30), 10), true);
+  assert.equal(R.stockReopened(doc(20), doc(60), 20), true); // 5 left was not orderable
+  assert.equal(R.stockReopened(doc(0, false), doc(60), 20), true); // code added to Al-Muhtaseb
+  assert.equal(R.stockReopened(doc(40), doc(60), 20), false); // already orderable
+  assert.equal(R.stockReopened(null, doc(60), 20), false); // first write by the bridge
+  assert.equal(R.stockReopened(doc(10), null, 20), false); // deleted
+  assert.equal(R.stockReopened(doc(10), doc(0, false), 20), false); // unknown code = not orderable
+  assert.equal(R.stockReopened(doc(40), doc(40), 20), false); // bridge restart rewrite
 });
 
-test("stock limit only with fresh, known data", () => {
+test("minimum orderable amount", () => {
+  assert.equal(R.minOrderOf({}), 20);
+  assert.equal(R.minOrderOf({ minimumOrderQuantity: 10 }), 10);
+  assert.equal(R.minOrderOf({ minimumOrderQuantity: 50 }), 20);
+  assert.equal(R.minOrderOf({ unit: "meter" }), 100);
+  assert.equal(R.minOrderOf({ minimumOrderQuantity: 0 }), 20);
+});
+
+test("stock limit only with fresh data and a fabric code", () => {
   const p = product([{ name: "أبيض" }, { name: "أحمر" }]);
   assert.equal(R.stockAllows(p, config, "أبيض", fresh, doc(10), now), false);
-  assert.equal(R.stockAllows(p, config, "أبيض", fresh, doc(16), now), true);
+  assert.equal(R.stockAllows(p, config, "أبيض", fresh, doc(30), now), false); // 15 left < 20
+  assert.equal(R.stockAllows(p, config, "أبيض", fresh, doc(35), now), true);
+  assert.equal(R.stockAllows({ ...p, minimumOrderQuantity: 1 }, config, "أبيض", fresh, doc(16), now), true);
   assert.equal(R.stockAllows(p, config, "أبيض", stale, doc(10), now), true);
   assert.equal(R.stockAllows(p, config, "أبيض", { ...fresh, enabled: false }, doc(10), now), true);
   assert.equal(R.stockAllows(p, config, "أبيض", null, doc(10), now), true);
-  assert.equal(R.stockAllows(p, config, "أبيض", fresh, null, now), true);
-  assert.equal(R.stockAllows(p, config, "أبيض", fresh, doc(10, false), now), true);
-  assert.equal(R.stockAllows(p, config, "أحمر", fresh, doc(10), now), true); // no colour code
+  assert.equal(R.stockAllows(p, config, "أبيض", fresh, null, now), false); // unknown to the bridge
+  assert.equal(R.stockAllows(p, config, "أبيض", fresh, doc(10, false), now), false); // not in Al-Muhtaseb
+  assert.equal(R.stockAllows(p, config, "أحمر", fresh, doc(10), now), false); // no colour code
+  assert.equal(R.stockAllows({ ...p, muhtasebCode: "" }, config, "أحمر", fresh, null, now), true); // no fabric code
 });
 
 test("manual state", () => {

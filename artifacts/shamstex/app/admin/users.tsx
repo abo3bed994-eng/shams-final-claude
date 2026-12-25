@@ -65,6 +65,7 @@ const PERMISSION_LABELS: Record<EmployeePermission, string> = {
   revert_final: "التراجع عن الشحن/التسليم",
   force_advance_order: "الاستمرار على أي حال (تجاوز موافقة العميل)",
   bypass_maintenance: "تجاوز وضع الصيانة",
+  view_warehouses: "عرض المستودعات وتفاصيل المخزون",
 };
 
 const EMPLOYEE_PERMISSIONS: EmployeePermission[] = [
@@ -112,6 +113,7 @@ const SUPERVISOR_GRANTABLE: EmployeePermission[] = [
   "revert_final",
   "force_advance_order",
   "bypass_maintenance",
+  "view_warehouses",
 ];
 
 const DEMO_STAFF: User[] = [

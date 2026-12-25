@@ -8,6 +8,7 @@ import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { useAdminGuard } from "@/hooks/useAdminGuard";
 import { buildUnavailableColors, UnavailableColorEntry } from "@/lib/restockSummary";
+import { useMuhtasebStock, colorStockInfo } from "@/lib/stock";
 
 type Filter = "all" | "reserved";
 
@@ -15,12 +16,18 @@ export default function UnavailableColorsScreen() {
   const authorized = useAdminGuard("edit_products");
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { products, registeredCustomers } = useApp();
+  const { products, registeredCustomers, settings } = useApp();
+  const muhtasebStock = useMuhtasebStock();
   const [filter, setFilter] = useState<Filter>("all");
 
   const all = useMemo(
-    () => (authorized ? buildUnavailableColors(products, registeredCustomers) : []),
-    [authorized, products, registeredCustomers]
+    () =>
+      authorized
+        ? buildUnavailableColors(products, registeredCustomers, (prod, name) =>
+            colorStockInfo(muhtasebStock, prod, settings, name).state.kind === "out"
+          )
+        : [],
+    [authorized, products, registeredCustomers, muhtasebStock, settings]
   );
   const reservedCount = useMemo(() => all.filter((e) => e.waiting > 0).length, [all]);
   const data = useMemo(() => {

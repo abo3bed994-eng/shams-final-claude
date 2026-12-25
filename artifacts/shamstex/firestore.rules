@@ -340,6 +340,12 @@ service cloud.firestore {
       allow read: if isStaff();
       allow write: if false;
     }
+    // Full warehouse inventory (all materials, all warehouses): admin, or a
+    // supervisor granted «view_warehouses». Never readable by customers.
+    match /muhtaseb_inventory/{docId} {
+      allow read: if isAdmin() || (isSupervisor() && hasPermission("view_warehouses"));
+      allow write: if false;
+    }
 
     // Default: deny everything else
     match /{document=**} {

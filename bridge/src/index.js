@@ -10,6 +10,7 @@ const { createLogger } = require("./log");
 const { Muhtaseb } = require("./muhtaseb");
 const { SyncEngine } = require("./sync");
 const { FirestoreStore } = require("./store");
+const { InventoryPublisher } = require("./inventory");
 const M = require("./mapping");
 
 const VERSION = require("../package.json").version;
@@ -73,6 +74,19 @@ async function selfTest(argCode) {
       say(`\nالرد الكامل للمادة ${argCode}:\n${JSON.stringify(raw, null, 2).slice(0, 3000)}`);
     }
   } catch (e) { ok = false; say(`✘ المحتسب: ${e.message}`); }
+
+  if (ok && cfg.inventory.enabled !== false) {
+    try {
+      const inv = new InventoryPublisher({ cfg, db: null, muhtaseb: mh, log });
+      const ids = await inv.storageIds();
+      const { rows } = await mh.inventoryAll(ids);
+      say(`\nالمستودعات (للمدير — قراءة فقط):`);
+      for (const id of ids) {
+        const n = rows.filter((r) => Math.abs(r.qty[String(id)] || 0) >= 0.0005).length;
+        say(`   ${id} — ${inv.nameOf(id)}: ${n} مادة فيها رصيد`);
+      }
+    } catch (e) { say(`⚠ جرد المستودعات: ${e.message} (لا يؤثر على المخزون أو الطلبات)`); }
+  }
 
   say(ok && !problems.length ? "\n✔ كل شيء جاهز." : "\nصحّح الملاحظات أعلاه ثم أعد الفحص.");
   process.exit(ok ? 0 : 1);
@@ -138,7 +152,18 @@ async function main() {
     if (!ready.syncs) engine.syncs = new Map(snap.docs.map((d) => [d.id, d.data()]));
   });
 
-  let ordersBusy = false, stockBusy = false;
+  const inventory = new InventoryPublisher({ cfg, db, muhtaseb: mh, log });
+  let ordersBusy = false, stockBusy = false, inventoryBusy = false;
+  // Separate from stock/orders: a failure here never touches them.
+  const runInventory = async () => {
+    if (inventoryBusy || cfg.inventory.enabled === false) return;
+    inventoryBusy = true;
+    try {
+      const st = await inventory.run();
+      log.info(`جرد المستودعات: ${st.map((s) => `${s.name} ${s.items}`).join("، ")}`);
+    } catch (e) { log.warn(`جرد المستودعات: ${e.message}`); await inventory.reportError(e.message); }
+    finally { inventoryBusy = false; }
+  };
   const runOrders = async () => {
     if (ordersBusy || !isReady()) return;
     ordersBusy = true;
@@ -165,11 +190,12 @@ async function main() {
   setInterval(runOrders, Math.max(5, cfg.orders.intervalSeconds) * 1000);
   setInterval(runStock, Math.max(15, cfg.stock.intervalSeconds) * 1000);
   setInterval(beat, 60000);
+  setInterval(runInventory, Math.max(120, Number(cfg.inventory.intervalSeconds) || 600) * 1000);
   const first = setInterval(() => {
     if (!isReady()) return;
     clearInterval(first);
     log.info(`تم تحميل البيانات: ${engine.orders.size} طلب، ${engine.products.length} منتج`);
-    runStock().then(beat);
+    runStock().then(beat).then(runInventory);
     runOrders();
   }, 1000);
 }

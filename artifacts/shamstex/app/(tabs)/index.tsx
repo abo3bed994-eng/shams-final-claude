@@ -28,6 +28,7 @@ import { useTranslation } from "@/lib/i18n";
 import ProductCard from "@/components/ProductCard";
 import { filterNotificationsForUser } from "@/lib/notificationFilter";
 import { buildUnavailableColors } from "@/lib/restockSummary";
+import { useMuhtasebStock, colorStockInfo } from "@/lib/stock";
 
 export default function HomeScreen() {
   const colors = useColors();
@@ -38,12 +39,15 @@ export default function HomeScreen() {
     user?.role === "admin" ||
     ((user?.role === "employee" || user?.role === "supervisor") &&
       (user?.permissions ?? []).includes("edit_products"));
+  const muhtasebStock = useMuhtasebStock(canEditProducts);
   // Number of unavailable colours that at least one customer is waiting for.
   // Only computed for editors, so customers pay nothing for it.
   const reservedUnavailableCount = useMemo(() => {
     if (!canEditProducts) return 0;
-    return buildUnavailableColors(products, registeredCustomers).filter((e) => e.waiting > 0).length;
-  }, [canEditProducts, products, registeredCustomers]);
+    return buildUnavailableColors(products, registeredCustomers, (prod, name) =>
+      colorStockInfo(muhtasebStock, prod, settings, name).state.kind === "out"
+    ).filter((e) => e.waiting > 0).length;
+  }, [canEditProducts, products, registeredCustomers, muhtasebStock, settings]);
   const { t, isRTL } = useTranslation();
 
   const videos = settings.bannerVideoUris ?? [];

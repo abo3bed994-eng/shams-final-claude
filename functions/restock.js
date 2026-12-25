@@ -3,8 +3,11 @@
 // A colour counts as orderable only when ALL of these hold (same as the app):
 //   - the product exists and is not switched to «نفد المخزون» (inStock === false)
 //   - the colour exists and is not switched off by hand (available === false)
-//   - Al-Muhtaseb stock, when fresh and known for that code, leaves more than
-//     the 15 kg reserve. No bridge / stale data / no code → no stock limit.
+//   - while the bridge is fresh and the product has a fabric code: the colour
+//     has a colour code known to Al-Muhtaseb, and what is left after the
+//     15 kg reserve covers the smallest orderable amount (minimum weight, or
+//     one bolt when that is smaller). No bridge / stale data / no fabric code
+//     → no stock limit.
 
 const STOCK_KEEP = 15;
 const STALE_MS = 15 * 60 * 1000;
@@ -44,6 +47,18 @@ function isOut(doc) {
   return !!(doc && doc.found === true && sellable(doc) <= 0);
 }
 
+// Same as the app's minOrderOf().
+function minOrderOf(product) {
+  const bolt = product && product.unit === "meter" ? 100 : 20;
+  const m = Number(product && product.minimumOrderQuantity != null ? product.minimumOrderQuantity : bolt);
+  return Number.isFinite(m) && m > 0 ? Math.min(m, bolt) : bolt;
+}
+
+// A stock doc lets the app sell this colour.
+function docAllows(doc, minOrder) {
+  return !!(doc && doc.found === true && sellable(doc) >= minOrder);
+}
+
 function manualOrderable(product, colorName) {
   if (!product || product.inStock === false) return false;
   const col = (product.colors || []).find((c) => c && c.name === colorName);
@@ -52,10 +67,11 @@ function manualOrderable(product, colorName) {
 
 // stockDoc may be null (code unknown to the bridge).
 function stockAllows(product, config, colorName, meta, stockDoc, now) {
+  if (!isStockFresh(meta, now)) return true;
+  if (!String((product && product.muhtasebCode) || "").trim()) return true;
   const code = productColorCode(product, config, colorName);
-  if (!code || !isStockFresh(meta, now)) return true;
-  if (!stockDoc || stockDoc.found !== true) return true;
-  return sellable(stockDoc) > 0;
+  if (!code) return false; // no colour code → «غير متوفر» in the app
+  return docAllows(stockDoc, minOrderOf(product));
 }
 
 // Colours a product edit has just reopened by hand (off → on).
@@ -69,10 +85,10 @@ function reopenedColors(before, after) {
   return out;
 }
 
-// Stock went from sold out to sellable (or the code left Al-Muhtaseb, which
-// removes the limit in the app too).
-function stockReopened(before, after) {
-  return isOut(before) && !!after && !isOut(after);
+// Stock went from not orderable to orderable for a product with this
+// minimum. The bridge's very first write (no before) never notifies.
+function stockReopened(before, after, minOrder = 0.001) {
+  return !!before && !docAllows(before, minOrder) && docAllows(after, minOrder);
 }
 
 // Product colours that use a given Al-Muhtaseb material code.
@@ -121,6 +137,6 @@ function message(productName, colorName) {
 
 module.exports = {
   STOCK_KEEP, STALE_MS, restockKey, colorCodeOf, productColorCode, isStockFresh, sellable, isOut,
-  manualOrderable, stockAllows, reopenedColors, stockReopened, colorsForCode,
+  manualOrderable, stockAllows, minOrderOf, docAllows, reopenedColors, stockReopened, colorsForCode,
   migrateLocalToE164, canonicalPhone, message,
 };

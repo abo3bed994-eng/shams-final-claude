@@ -164,6 +164,47 @@ class Muhtaseb {
     return out;
   }
 
+  // Every material in the given warehouses (read-only report for the admin).
+  // Returns { rows: [{ code, name, qty: { [storageId]: n } }], storages: [{ id, name, qty }] }.
+  async inventoryAll(storageIds, perPage = 500) {
+    const ids = [...new Set((storageIds || []).map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))];
+    if (!ids.length) throw new Error("لا توجد مستودعات للقراءة");
+    const rows = new Map();
+    const sums = new Map();
+    let page = 1;
+    let cash = { CashTable: "", CashTableSum: "" };
+    for (;;) {
+      const data = await this.request("POST", "/ReportProcedure/Get_Mat_Storage_Inventory", {
+        query: { page, per_page: perPage, database_name: this.cfg.databaseName },
+        body: this.inventoryBody(null, { ...cash, Selected_Storage_Str: ids.join(",") }),
+      });
+      const list = (data && data._Mat_Storage_Inventory) || [];
+      for (const r of list) {
+        const qty = {};
+        for (const [k, v] of Object.entries(r)) {
+          const m = /^storage(\d+)_qty$/i.exec(k);
+          if (m) qty[m[1]] = Number(v) || 0;
+        }
+        rows.set(String(r.Mat_ID), { code: String(r.Mat_ID), name: r.Mat_Arb_Name || r.Mat_Eng_Name || null, qty });
+      }
+      if (page === 1) storageSummary(data, sums);
+      if (data && data.CashTable) cash = { CashTable: data.CashTable, CashTableSum: data.CashTableSum || "" };
+      const count = Number(data && data.Count);
+      if (list.length < perPage || (Number.isFinite(count) && rows.size >= count) || page > 400) break;
+      page += 1;
+    }
+    return { rows: [...rows.values()], storages: [...sums.values()] };
+  }
+
+  // Warehouse IDs Al-Muhtaseb reports in the inventory summary.
+  async storageList() {
+    const data = await this.request("POST", "/ReportProcedure/Get_Mat_Storage_Inventory", {
+      query: { page: 1, per_page: 1, database_name: this.cfg.databaseName },
+      body: this.inventoryBody(null),
+    });
+    return [...storageSummary(data, new Map()).values()];
+  }
+
   async createOrder(body) { return this.request("POST", "/ORDERS", { body }); }
   async updateOrder(body) { return this.request("PUT", "/ORDERS", { body }); }
   async deleteOrder(guid) { return this.request("DELETE", "/ORDERS", { body: { Mat_GUID: guid } }); }
@@ -180,10 +221,25 @@ class Muhtaseb {
   }
 }
 
+// Reads `_Mat_Storage_Inventory_Sum` ([{ Storage_ID, Storage_Qty, ...name? }]).
+function storageSummary(data, out) {
+  const list = (data && data._Mat_Storage_Inventory_Sum) || [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || typeof r !== "object") continue;
+    const idKey = Object.keys(r).find((k) => /^storage_?id$/i.test(k));
+    const id = Number(idKey ? r[idKey] : NaN);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    const nameKey = Object.keys(r).find((k) => /name/i.test(k) && typeof r[k] === "string" && r[k].trim());
+    const qtyKey = Object.keys(r).find((k) => /qty/i.test(k));
+    out.set(id, { id, name: nameKey ? r[nameKey].trim() : null, qty: qtyKey ? Number(r[qtyKey]) || 0 : null });
+  }
+  return out;
+}
+
 async function readBody(res) {
   const text = await res.text();
   if (!text) return null;
   try { return JSON.parse(text); } catch { return text; }
 }
 
-module.exports = { Muhtaseb, MuhtasebError, findGuid, findByMark, ddmmyyyy };
+module.exports = { Muhtaseb, MuhtasebError, findGuid, findByMark, ddmmyyyy, storageSummary };

@@ -31,7 +31,7 @@ import { sortColorsByGlobal } from "@/lib/colorUtils";
 import { discountPercent, displayPriceFor, isOnOffer } from "@/lib/pricing";
 import { metersPerKg } from "@/lib/fabric";
 import { useCartPulse } from "@/hooks/useCartPulse";
-import { useMuhtasebStock, productColorCode, colorStockState, stockProblems, stockProblemsText, orderHold } from "@/lib/stock";
+import { useMuhtasebStock, colorStockInfo, stockProblems, stockProblemsText, orderHold, STOCK_KEEP, type ColorStockInfo } from "@/lib/stock";
 import GoldButton from "@/components/GoldButton";
 import GoldHeader from "@/components/GoldHeader";
 import { KeyboardAwareScroll } from "@/components/KeyboardAware";
@@ -351,6 +351,12 @@ export default function ProductDetailScreen() {
     user?.role === "admin" ||
     ((user?.role === "employee" || user?.role === "supervisor") &&
       (user?.permissions ?? []).includes("edit_products"));
+
+  // Admin, or a supervisor holding view_warehouses: may open the «المحتسب»
+  // stock details of a colour (real balance / reserved / sellable).
+  const canViewStock =
+    user?.role === "admin" ||
+    (user?.role === "supervisor" && (user?.permissions ?? []).includes("view_warehouses"));
 
   // Customers waiting for each unavailable colour (staff view only). Same
   // filter as the restock notification: skips banned accounts and duplicates.
@@ -912,7 +918,7 @@ export default function ProductDetailScreen() {
               isAvailable
                 ? `${color.name}: غير متوفر`
                 : notified > 0
-                ? stockStateOf(color.name).kind === "out"
+                ? stockStateOf(color.name).state.kind === "out"
                   ? `${color.name}: متوفر — المخزون نافد، سيصل الإشعار لـ ${notified} عميل عند توفره`
                   : `${color.name}: متوفر — سيصل الإشعار لـ ${notified} عميل`
                 : `${color.name}: متوفر`
@@ -945,8 +951,9 @@ export default function ProductDetailScreen() {
               {color.name}
             </Text>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ color: colors.destructive, fontFamily: "Cairo_500Medium", fontSize: 11, textAlign: "right" }}>
-              غير متوفر حالياً
+              {stockOut && isStaff ? staffOutText(stockStateOf(color.name).reason) : "غير متوفر حالياً"}
             </Text>
+            {renderStockDetailsButton(color.name)}
           </View>
           {canEditProducts ? (
             waiting > 0 ? (
@@ -1012,11 +1019,79 @@ export default function ProductDetailScreen() {
     );
   };
 
-  const stockStateOf = (colorName: string) =>
-    colorStockState(muhtasebStock, productColorCode(product, settings, colorName));
+  const stockStateOf = (colorName: string): ColorStockInfo =>
+    colorStockInfo(muhtasebStock, product, settings, colorName);
+
+  const staffOutText = (reason: ColorStockInfo["reason"]) =>
+    reason === "no_color_code" ? "غير متوفر — لا يوجد كود لون"
+    : reason === "not_in_muhtaseb" ? "غير متوفر — الكود غير موجود في المحتسب"
+    : reason === "below_min" ? "غير متوفر — الباقي أقل من الحد الأدنى"
+    : reason === "sold_out" ? "غير متوفر — نفد في المحتسب"
+    : "غير متوفر حالياً";
+
+  const fmtKg = (v: number | null | undefined) =>
+    v == null || !Number.isFinite(v) ? "—" : String(Math.round(v * 10) / 10);
+
+  const showStockDetails = (colorName: string) => {
+    const info = stockStateOf(colorName);
+    const unit = product.unit === "meter" ? "متر" : "كيلو";
+    const lines: string[] = [];
+    lines.push(`كود الخامة: ${info.fabricCode || "—"}`);
+    lines.push(`كود اللون: ${info.colorCode || "لا يوجد"}`);
+    if (info.code) lines.push(`كود المادة: ${info.code}`);
+    if (!muhtasebStock.active) {
+      lines.push("", "المخزون غير مفعّل الآن: الوسيط متوقف أو لم يحدّث المخزون منذ أكثر من 15 دقيقة، والتطبيق يعمل بدون حدود.");
+    } else if (info.reason === "no_color_code") {
+      lines.push("", "اللون ليس له كود، فيظهر للعملاء «غير متوفر» مع زر «أبلغني».");
+    } else if (info.reason === "not_in_muhtaseb") {
+      lines.push("", "هذا الكود غير موجود في المحتسب، فيظهر للعملاء «غير متوفر» مع زر «أبلغني». تأكد من الكود إن كان اللون موجوداً فعلاً.");
+    } else if (info.doc) {
+      if (info.doc.muhtasebName) lines.push(`الاسم في المحتسب: ${info.doc.muhtasebName}`);
+      lines.push(
+        "",
+        `الرصيد الحقيقي: ${fmtKg(info.doc.stockKg)} ${unit}`,
+        `محجوز لطلبات لم تُجهز: ${fmtKg(info.doc.reservedKg)} ${unit}`,
+        `المتاح بعد الحجز: ${fmtKg(info.doc.availableKg)} ${unit}`,
+        `احتياطي لا يُباع من التطبيق: ${STOCK_KEEP} ${unit}`,
+        `المتاح للبيع من التطبيق: ${fmtKg(info.sellable)} ${unit}`,
+        `أقل كمية يمكن طلبها: ${fmtKg(info.minOrder)} ${unit}`,
+      );
+    }
+    const status =
+      !info.managed ? "حسب التوفر اليدوي"
+      : info.state.kind === "out" ? staffOutText(info.reason)
+      : info.state.kind === "low" ? `متوفر — يظهر للعميل «باقي ${info.state.left} ${unit} فقط»`
+      : "متوفر";
+    lines.push("", `الحالة: ${status}`);
+    if (muhtasebStock.syncedAt) {
+      const t = new Date(muhtasebStock.syncedAt);
+      if (!isNaN(t.getTime())) lines.push(`آخر تحديث: ${t.toLocaleString("ar-EG")}`);
+    }
+    Alert.alert(`تفاصيل المخزون — ${colorName}`, lines.join("\n"));
+  };
+
+  // Staff with view_warehouses only, and only for products linked to «المحتسب».
+  const renderStockDetailsButton = (colorName: string) => {
+    if (!canViewStock || !String(product.muhtasebCode ?? "").trim()) return null;
+    return (
+      <Pressable
+        onPress={() => showStockDetails(colorName)}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`تفاصيل مخزون اللون ${colorName}`}
+        style={({ pressed }) => [
+          styles.waitingBadge,
+          { alignSelf: "flex-end", marginTop: 2, backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
+        ]}
+      >
+        <Icon name="info" size={12} color={colors.mutedForeground} />
+        <Text style={{ color: colors.mutedForeground, fontFamily: "Cairo_700Bold", fontSize: 11 }}>تفاصيل</Text>
+      </Pressable>
+    );
+  };
 
   const renderColorName = (color: ColorOption) => {
-    const st = stockStateOf(color.name);
+    const st = stockStateOf(color.name).state;
     const unit = product.unit === "meter" ? "متر" : "كيلو";
     const line =
       st.kind === "low" ? `باقي ${st.left} ${unit} فقط`
@@ -1049,6 +1124,7 @@ export default function ProductDetailScreen() {
             </Text>
           </Pressable>
         ) : null}
+        {renderStockDetailsButton(color.name)}
       </View>
     );
   };
@@ -1096,7 +1172,8 @@ export default function ProductDetailScreen() {
               return renderUnavailableRow(color, isLast);
             }
 
-            if (!canEditProducts && stockStateOf(color.name).kind === "out") {
+            // Everyone (customers and staff) sees a stock-out colour the same way.
+            if (stockStateOf(color.name).state.kind === "out") {
               return renderUnavailableRow(color, isLast, true);
             }
 

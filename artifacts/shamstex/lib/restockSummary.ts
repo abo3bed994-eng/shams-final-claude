@@ -13,7 +13,12 @@ export interface UnavailableColorEntry {
  * customers asked to be notified. Uses the same rules as the restock
  * notification (banned accounts and duplicate phones are skipped).
  */
-export function buildUnavailableColors(products: Product[], customers: User[]): UnavailableColorEntry[] {
+export function buildUnavailableColors(
+  products: Product[],
+  customers: User[],
+  // Optional: colours «المحتسب» makes unavailable (stock out / no code).
+  isStockOut?: (product: Product, colorName: string) => boolean
+): UnavailableColorEntry[] {
   const waitingByKey = new Map<string, Set<string>>();
   for (const c of customers) {
     if (!c?.phone || c.banned) continue;
@@ -29,7 +34,7 @@ export function buildUnavailableColors(products: Product[], customers: User[]): 
   const out: UnavailableColorEntry[] = [];
   for (const p of products) {
     for (const col of p.colors ?? []) {
-      if (col.available !== false) continue;
+      if (col.available !== false && !(isStockOut && isStockOut(p, col.name))) continue;
       out.push({
         productId: p.id,
         productName: p.name,

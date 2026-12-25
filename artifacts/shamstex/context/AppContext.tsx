@@ -29,7 +29,8 @@ export type EmployeePermission =
   | "view_price_menu"
   | "revert_final"
   | "force_advance_order"
-  | "bypass_maintenance";
+  | "bypass_maintenance"
+  | "view_warehouses";
 
 export interface SavedAddress {
   id: string;

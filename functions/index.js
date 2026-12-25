@@ -255,12 +255,16 @@ exports.restockOnStockChange = functions
     if (code === "_meta") return;
     const before = change.before?.exists ? change.before.data() : null;
     const after = change.after?.exists ? change.after.data() : null;
-    if (!R.stockReopened(before, after)) return;
+    // Cheap pre-check; the per-product minimum is checked below.
+    // (a minimum is never above one bolt = 100), so most bridge rewrites stop here.
+    if (!before || !after || after.found !== true || R.sellable(after) <= 0) return;
+    if (before.found === true && (R.sellable(before) >= 100 || R.sellable(after) <= R.sellable(before))) return;
     try {
       const [{ config, meta }, productsSnap] = await Promise.all([stockContext(), db.collection("products").get()]);
       const products = productsSnap.docs.map((d) => ({ ...d.data(), id: d.get("id") ?? d.id }));
       for (const { product, colorName } of R.colorsForCode(products, config, code)) {
         if (!R.manualOrderable(product, colorName)) continue; // still off by hand
+        if (!R.stockReopened(before, after, R.minOrderOf(product))) continue;
         if (!R.stockAllows(product, config, colorName, meta, after, Date.now())) continue;
         await notifyWaiting(product, colorName);
       }

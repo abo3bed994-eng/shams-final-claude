@@ -21,8 +21,17 @@ function startMock(opts = {}) {
     if (url.pathname === "/ReportProcedure/Get_Mat_Storage_Inventory") {
       const id = body.Mat_ID;
       const rows = [];
-      for (const [code, qty] of state.stock) if (id == null || String(id) === code) rows.push({ Mat_ID: Number(code), Mat_Arb_Name: "مادة " + code, [`Storage${body.Selected_Storage_Str}_qty`]: qty });
-      return send(200, { _Mat_Storage_Inventory: rows, _Mat_Storage_Inventory_Sum: [], CashTable: "t1", CashTableSum: "t2", Count: rows.length });
+      const ids = String(body.Selected_Storage_Str).split(",").map((x) => x.trim()).filter(Boolean);
+      for (const [code, qty] of state.stock) {
+        if (id != null && String(id) !== code) continue;
+        const row = { Mat_ID: Number(code), Mat_Arb_Name: "مادة " + code };
+        ids.forEach((sid, i) => { row[`Storage${sid}_qty`] = typeof qty === "object" ? (qty[sid] ?? 0) : (i === 0 ? qty : 0); });
+        rows.push(row);
+      }
+      const page = Number(url.searchParams.get("page") || 1), per = Number(url.searchParams.get("per_page") || 100);
+      const pageRows = rows.slice((page - 1) * per, page * per);
+      const sum = (opts.storages || ids.map(Number)).map((sid) => ({ Storage_ID: sid, Storage_Qty: 0 }));
+      return send(200, { _Mat_Storage_Inventory: pageRows, _Mat_Storage_Inventory_Sum: sum, CashTable: "t1", CashTableSum: "t2", Count: rows.length });
     }
     if (url.pathname === "/ORDERS") {
       if (req.method === "POST") {
