@@ -163,14 +163,14 @@ export default function WarehousesScreen() {
   if (!selected) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <GoldHeader title="المستودعات" subtitle="جرد المحتسب — للعرض فقط" onBack={handleBack} />
+        <GoldHeader title="المستودعات" subtitle="للعرض فقط" onBack={handleBack} />
         {indexState === "loading" ? (
           <View style={styles.empty}><ActivityIndicator color={colors.gold} /></View>
         ) : indexState === "error" ? (
           <View style={styles.empty}>
             <Icon name="lock" size={34} color={colors.mutedForeground} />
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              تعذّر قراءة المستودعات. تأكد من الاتصال، ومن نشر قواعد Firestore الجديدة.
+              تعذّر قراءة المستودعات. تأكد من الاتصال.
             </Text>
           </View>
         ) : !storages.length ? (

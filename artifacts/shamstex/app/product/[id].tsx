@@ -1009,7 +1009,6 @@ export default function ProductDetailScreen() {
                   backgroundColor: color.hex,
                   borderColor: colors.border,
                   borderWidth: color.hex === "#FFFFFF" || color.hex === "#FEFEFE" ? 1 : 0,
-                  opacity: 0.35,
                 },
               ]}
             />
