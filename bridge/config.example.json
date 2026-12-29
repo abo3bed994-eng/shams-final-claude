@@ -6,6 +6,8 @@
 
   "muhtaseb": {
     "baseUrl": "http://127.0.0.1:5000",
+    "_useLogin": "true = يسجّل الدخول ويرسل Token. false = الـAPI لا يحتاج تسجيل دخول (اسم المستخدم وكلمة المرور غير مطلوبين)",
+    "useLogin": true,
     "_username": "اسم المستخدم وكلمة المرور من جدول UsersExcel في قاعدة Moh_DB",
     "username": "",
     "password": "",

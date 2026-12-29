@@ -8,6 +8,8 @@ const DEFAULTS = {
   dryRun: true,
   muhtaseb: {
     baseUrl: "http://127.0.0.1:5000",
+    // false = the API needs no login (no /Login, no token).
+    useLogin: true,
     username: "",
     password: "",
     databaseName: "",
@@ -63,7 +65,7 @@ function loadConfig(file = path.join(ROOT, "config.json")) {
   const cfg = merge(DEFAULTS, raw);
   const problems = [];
   const m = cfg.muhtaseb;
-  if (!m.username) problems.push("muhtaseb.username فارغ");
+  if (m.useLogin !== false && !m.username) problems.push("muhtaseb.username فارغ");
   if (!m.databaseName) problems.push("muhtaseb.databaseName فارغ");
   if (!cfg.dryRun) {
     if (!Number(m.accountId)) problems.push("muhtaseb.accountId (رقم حساب «عملاء التطبيق») غير مضبوط");

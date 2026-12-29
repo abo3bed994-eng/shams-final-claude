@@ -17,7 +17,8 @@ function startMock(opts = {}) {
       if (auth !== "A:1") return send(401, { Status: 401, message: "bad login" });
       const t = crypto.randomUUID(); state.tokens.add(t); return send(200, { Status: 200, Token: t });
     }
-    if (!state.tokens.has(req.headers["x-access-token"])) return send(401, { message: "Token is invalid!" });
+    if (opts.noAuth && req.headers["x-access-token"] !== undefined) return send(400, { message: "unexpected token header" });
+    if (!opts.noAuth && !state.tokens.has(req.headers["x-access-token"])) return send(401, { message: "Token is invalid!" });
     if (url.pathname === "/ReportProcedure/Get_Mat_Storage_Inventory") {
       const id = body.Mat_ID;
       const rows = [];

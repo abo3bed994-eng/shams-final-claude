@@ -57,8 +57,12 @@ async function selfTest(argCode) {
 
   const mh = new Muhtaseb(cfg.muhtaseb, log);
   try {
-    await mh.login();
-    say(`✔ المحتسب: تسجيل الدخول نجح (${mh.base})`);
+    if (mh.usesLogin) {
+      await mh.login();
+      say(`✔ المحتسب: تسجيل الدخول نجح (${mh.base})`);
+    } else {
+      say(`✔ المحتسب: بدون تسجيل دخول (useLogin: false) — ${mh.base}`);
+    }
     const sample = argCode ? [argCode] : [...codes.keys()].slice(0, 5);
     for (const code of sample) {
       const s = await mh.stockOf(code);

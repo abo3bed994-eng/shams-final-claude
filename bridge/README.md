@@ -19,7 +19,8 @@
    يثبّت كل شيء في `C:\ShamsTexBridge` (مع نسخة Node.js خاصة به، لا يغيّر شيئاً في الجهاز).
 2. **مفتاح Firebase:** من Firebase Console ← ⚙ Project settings ← Service accounts ← **Generate new private key**. احفظ الملف باسم `serviceAccount.json` داخل `C:\ShamsTexBridge`. هذا المفتاح سري: لا ترسله لأحد ولا تضعه في مكان آخر.
 3. افتح `C:\ShamsTexBridge\config.json` بالمفكرة وعبّئ:
-   - `username` و`password`: من جدول UsersExcel في قاعدة Moh_DB.
+   - `useLogin`: اتركها `true` إذا كان الـAPI يطلب تسجيل دخول. إذا كان لا يحتاج Token، اجعلها `false` ولن يُطلب اسم المستخدم وكلمة المرور.
+   - `username` و`password`: من جدول UsersExcel في قاعدة Moh_DB (فقط عند `useLogin: true`).
    - `databaseName`: اسم قاعدة السنة الحالية.
    - `accountId`: رقم حساب «عملاء التطبيق».
    - `userId`: رقم المستخدم الذي تُسجل باسمه الطلبيات.

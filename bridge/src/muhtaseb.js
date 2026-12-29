@@ -2,6 +2,7 @@
 // Client for the local Al-Muhtaseb API (http://127.0.0.1:5000).
 // Login: POST /Login with Basic auth -> { Status: 200, Token }.
 // Every other call sends the token in the `x-access-token` header.
+// useLogin: false = the API needs no login: no /Login call and no token header.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_MAX_AGE_MS = 30 * 60 * 1000;
@@ -60,9 +61,12 @@ class Muhtaseb {
     this.tokenAt = 0;
   }
 
+  get usesLogin() { return this.cfg.useLogin !== false; }
+
   get base() { return String(this.cfg.baseUrl || "http://127.0.0.1:5000").replace(/\/+$/, ""); }
 
   async login() {
+    if (!this.usesLogin) return null;
     const auth = Buffer.from(`${this.cfg.username}:${this.cfg.password}`, "utf8").toString("base64");
     const res = await this.fetch(`${this.base}/Login`, {
       method: "POST",
@@ -81,19 +85,20 @@ class Muhtaseb {
   }
 
   async request(method, path, { query, body } = {}, retried = false) {
-    if (!this.token || Date.now() - this.tokenAt > TOKEN_MAX_AGE_MS) await this.login();
+    const useToken = this.usesLogin;
+    if (useToken && (!this.token || Date.now() - this.tokenAt > TOKEN_MAX_AGE_MS)) await this.login();
     const url = new URL(this.base + path);
     for (const [k, v] of Object.entries(query || {})) if (v != null && v !== "") url.searchParams.set(k, String(v));
     const res = await this.fetch(url.toString(), {
       method,
-      headers: { "x-access-token": this.token, "Content-Type": "application/json" },
+      headers: useToken ? { "x-access-token": this.token, "Content-Type": "application/json" } : { "Content-Type": "application/json" },
       body: body == null ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(60000),
     });
     const data = await readBody(res);
     const tokenProblem = res.status === 401 || res.status === 403 ||
       (data && typeof data === "object" && /token/i.test(String(data.message || data.Message || data.error || "")));
-    if (tokenProblem && !retried) {
+    if (useToken && tokenProblem && !retried) {
       this.token = null;
       return this.request(method, path, { query, body }, true);
     }

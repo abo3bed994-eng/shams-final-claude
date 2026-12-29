@@ -35,3 +35,15 @@ test("bad password gives a clear error", async () => {
     await assert.rejects(mh.login(), /فشل تسجيل الدخول/);
   } finally { mock.close(); }
 });
+
+test("useLogin false: no /Login call and no token header", async () => {
+  const mock = await startMock({ noAuth: true, stock: [["1354002", 80]] });
+  try {
+    const mh = new Muhtaseb({ baseUrl: mock.url, useLogin: false, databaseName: "DB", storageId: 1 }, log);
+    assert.equal(await mh.login(), null);
+    assert.equal((await mh.stockOf("1354002")).qty, 80);
+    assert.equal((await mh.stockAll()).get("1354002").qty, 80);
+    assert.equal(await mh.findOrderByMark("x"), null);
+    assert.equal(mock.state.calls.filter((c) => c.path === "/Login").length, 0);
+  } finally { mock.close(); }
+});
