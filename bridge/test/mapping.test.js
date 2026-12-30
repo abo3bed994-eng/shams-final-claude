@@ -59,6 +59,14 @@ test("order body: totals, unit ids, account, notation with marker", () => {
   const put = M.buildOrderBody(o, lines, c, "g-1");
   assert.equal(put.ORDER_Guid, "g-1");
   assert.equal(put.ACTIVE_INDICATOR, 1);
+  assert.equal(put.DATE_ORDER, b.DATE_ORDER);
+});
+
+test("order date is MM-DD-YYYY of the order's creation day", () => {
+  assert.match(M.buildOrderBody(F.order(), [], F.cfg(), null).DATE_ORDER, /^\d{2}-\d{2}-\d{4}$/);
+  assert.equal(M.orderDate({ createdAt: "2026-12-28T10:00:00" }), "12-28-2026");
+  assert.equal(M.orderDate({ createdAt: "2026-03-05T10:00:00" }), "03-05-2026");
+  assert.equal(M.orderDate({}, new Date(2026, 11, 30, 12).getTime()), "12-30-2026");
 });
 
 test("hash changes on quantity edit only", () => {
