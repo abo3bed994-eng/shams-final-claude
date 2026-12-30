@@ -112,6 +112,15 @@ function orderNotation(order) {
   return parts.join(" - ");
 }
 
+// Order date for Al-Muhtaseb as MM-DD-YYYY (server local time): the day the
+// customer placed the order, so edits (PUT) keep the same date.
+function orderDate(order, now = Date.now()) {
+  const t = Date.parse(order && order.createdAt);
+  const d = new Date(Number.isFinite(t) ? t : now);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())}-${d.getFullYear()}`;
+}
+
 // Builds the JSON body for POST /ORDERS (and PUT, with guid).
 function buildOrderBody(order, lines, cfg, guid) {
   const m = cfg.muhtaseb;
@@ -147,7 +156,7 @@ function buildOrderBody(order, lines, cfg, guid) {
     BOOK_NO_ORDER: 0,
     DOCUMENT_NO_ORDER: 0,
     ID_ACCOUNT: Number(m.accountId),
-    DATE_ORDER: "",
+    DATE_ORDER: orderDate(order),
     NOTATION_ORDER: orderNotation(order).slice(0, 400),
     ID_CURRENCY_ORDER: Number(m.currencyId ?? 1),
     PRICE_CURRENCY_ORDER: Number(m.currencyRate ?? 1),
@@ -225,6 +234,7 @@ module.exports = {
   orderLines,
   orderNotation,
   buildOrderBody,
+  orderDate,
   linesHash,
   reservedByCode,
   sellableCodes,
